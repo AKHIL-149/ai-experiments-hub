@@ -1,0 +1,9 @@
+# the local analytics database and anything imported from real sources never goes into git
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+data/real/
+data/synth/
+__pycache__/
+.pytest_cache/

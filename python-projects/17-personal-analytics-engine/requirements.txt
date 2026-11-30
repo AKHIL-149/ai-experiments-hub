@@ -1,0 +1,11 @@
+fastapi>=0.110
+uvicorn>=0.24
+pydantic>=2.5
+httpx>=0.25
+pandas>=2.2
+numpy>=1.26
+scipy>=1.11
+statsmodels>=0.14
+plotly>=5.20
+# tests
+pytest>=7.4
