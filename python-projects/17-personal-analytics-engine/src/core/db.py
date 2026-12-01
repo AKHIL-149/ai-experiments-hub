@@ -1,4 +1,5 @@
 """The local SQLite store: one table of events from every source, and one table saying where they came from."""
+import os
 import sqlite3
 from pathlib import Path
 
@@ -35,21 +36,33 @@ CREATE INDEX IF NOT EXISTS events_kind_time ON events (kind, start_ts);
 """
 
 
-def connect(path) -> sqlite3.Connection:
-    """Open (and if needed create) the database. ':' paths such as ':memory:' are used as they are."""
-    p = str(path)
-    if p != ":memory:":
-        Path(p).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(p)
+def prepare(conn: sqlite3.Connection, *, file_backed: bool) -> sqlite3.Connection:
+    """Settings every connection to our database gets, however it was opened (a file, or one decrypted into memory)."""
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA secure_delete = ON")      # deleted content is overwritten with zeros, not just unlinked
     found = conn.execute("PRAGMA user_version").fetchone()[0]
     if found > SCHEMA_VERSION:
         conn.close()
         raise RuntimeError(f"database has schema version {found}, this program knows up to {SCHEMA_VERSION}")
-    if p != ":memory:":
+    if file_backed:
         conn.execute("PRAGMA journal_mode = WAL")
     conn.executescript(SCHEMA)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
     return conn
+
+
+def connect(path) -> sqlite3.Connection:
+    """Open (and if needed create) the database. Only its owner can read it: the file is 0600, and a folder made for it 0700."""
+    p = str(path)
+    if p == ":memory:":
+        return prepare(sqlite3.connect(p), file_backed=False)
+    target = Path(p)
+    if not target.parent.exists():
+        target.parent.mkdir(parents=True, mode=0o700)
+    fresh = not target.exists()
+    conn = sqlite3.connect(p)
+    if fresh:
+        os.chmod(p, 0o600)       # before anything is written: the write-ahead files copy this file's permissions
+    return prepare(conn, file_backed=True)

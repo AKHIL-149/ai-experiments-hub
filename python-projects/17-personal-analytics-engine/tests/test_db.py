@@ -1,4 +1,5 @@
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -74,3 +75,31 @@ def test_refuses_a_database_from_the_future(tmp_path):
     c.close()
     with pytest.raises(RuntimeError):
         connect(p)
+
+
+def test_a_new_database_file_and_its_new_folder_are_private(tmp_path):
+    import os
+    import stat
+    p = tmp_path / "fresh" / "a.db"
+    c = connect(p)
+    _event(c, _source(c))
+    c.commit()
+    assert stat.S_IMODE(p.stat().st_mode) == 0o600 and stat.S_IMODE(p.parent.stat().st_mode) == 0o700
+    wal = Path(str(p) + "-wal")
+    assert wal.exists() and stat.S_IMODE(wal.stat().st_mode) == 0o600
+    c.close()
+
+
+def test_an_existing_folder_and_file_keep_their_permissions(tmp_path):
+    import os
+    import stat
+    tmp_path.chmod(0o755)
+    p = tmp_path / "a.db"
+    connect(p).close()
+    os.chmod(p, 0o640)
+    connect(p).close()
+    assert stat.S_IMODE(tmp_path.stat().st_mode) == 0o755 and stat.S_IMODE(p.stat().st_mode) == 0o640
+
+
+def test_deleted_content_is_overwritten_by_default(db):
+    assert db.execute("PRAGMA secure_delete").fetchone()[0] == 1
