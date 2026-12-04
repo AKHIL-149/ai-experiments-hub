@@ -1,4 +1,5 @@
-"""Command line: make the synthetic person, import a source, look at what is stored, forget it, encrypt the database.
+"""Command line: make the synthetic person, import a source, look at what is stored, forget it, encrypt the database,
+see where the time went.
 
     python -m src.cli synth data/synth
     python -m src.cli import chrome data/synth/chrome/History
@@ -10,6 +11,9 @@
     python -m src.cli privacy                       what is stored, per source
     python -m src.cli forget 2 --yes                remove source #2 and everything read from it (without --yes: only says what would go)
     python -m src.cli forget --all --yes
+    python -m src.cli timeuse                       time per day: work, comms, leisure, other, meetings, focus (last 14 days)
+    python -m src.cli timeuse --day 2026-03-04      one day's sessions and focus blocks
+    python -m src.cli classes                       which domains count as work, comms, leisure; the most visited unclassified ones
     PA_PASSPHRASE=... python -m src.cli --passphrase-env PA_PASSPHRASE encrypt     seal the database under a passphrase
     PA_PASSPHRASE=... python -m src.cli --passphrase-env PA_PASSPHRASE sources     every command then needs the passphrase
 
@@ -34,6 +38,7 @@ from src.core.config import get_settings
 from src.core.db import connect
 from src.core.privacy import NetworkBlocked, forbid_network, forget_all, forget_source, storage_report
 from src.core.vault import Vault, VaultError, is_encrypted
+from src.model.classes import ClassRulesError, Classes
 from src.services.ingest import import_source
 
 
@@ -52,6 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tz", default=s.tz, help="time zone that 'local time' means (default: %(default)s)")
     p.add_argument("--passphrase-env", metavar="NAME", help="read the database passphrase from this environment variable")
     p.add_argument("--ask-passphrase", action="store_true", help="ask for the database passphrase")
+    p.add_argument("--classes", metavar="FILE", help=f"activity rules, JSON (default: {s.classes_path}, if it exists)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     syn = sub.add_parser("synth", help="write the synthetic person's files into a folder")
@@ -77,6 +83,14 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--all", action="store_true")
     f.add_argument("--yes", action="store_true", help="really do it (without this it only says what would be removed)")
     sub.add_parser("encrypt", help="seal the existing database file under a passphrase")
+    t = sub.add_parser("timeuse", help="time per day by kind of activity, sessions and focus blocks")
+    t.add_argument("--days", type=int, default=14, help="how many of the latest days to show (default: %(default)s)")
+    t.add_argument("--day", metavar="YYYY-MM-DD", help="show one day's sessions and focus blocks")
+    t.add_argument("--session-gap", type=int, metavar="MIN", help="minutes between events that still count as one session (default: 15)")
+    t.add_argument("--focus-min", type=int, metavar="MIN", help="shortest focus block in minutes (default: 25)")
+    t.add_argument("--day-start", type=int, metavar="HOUR", help="hour the day starts, 0-12 (default: 0; 4 counts 01:00 as the night before)")
+    cl = sub.add_parser("classes", help="which domains count as work, comms or leisure, and the most visited unclassified ones")
+    cl.add_argument("--top", type=int, default=15)
     return p
 
 
@@ -227,6 +241,111 @@ def _import(conn, args) -> int:
     return 0
 
 
+def _load_classes(args) -> Classes:
+    if args.classes:
+        return Classes.from_file(args.classes)
+    default = get_settings().classes_path
+    return Classes.from_file(default) if default.exists() else Classes()
+
+
+def _hhmm(minutes: float) -> str:
+    m = int(round(minutes))
+    return f"{m // 60}:{m % 60:02d}" if m else "-"
+
+
+def _clock(hour) -> str:
+    if hour != hour:          # NaN: nothing that day
+        return "  -  "
+    total = int(round(hour * 60))
+    day, rest = divmod(total, 24 * 60)
+    return ("+1 " if day else "") + f"{rest // 60:02d}:{rest % 60:02d}"
+
+
+def _local(ts: int, offset_min: int) -> str:
+    return datetime.fromtimestamp(int(ts) + int(offset_min) * 60, timezone.utc).strftime("%H:%M")
+
+
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def _timeuse(conn, args) -> int:
+    from src.model.timeuse import Params, compute_from_db
+    overrides = {}
+    if args.session_gap is not None:
+        overrides["session_gap_s"] = args.session_gap * 60
+    if args.focus_min is not None:
+        overrides["focus_min_s"] = args.focus_min * 60
+    if args.day_start is not None:
+        overrides["day_start_hour"] = args.day_start
+    try:
+        params = Params(**overrides)
+    except ValueError as e:
+        raise CliError(str(e)) from e
+    tu = compute_from_db(conn, params, _load_classes(args))
+    daily = tu.daily
+    if daily.empty:
+        print("nothing to show: import a source first")
+        return 0
+    if args.day:
+        try:
+            wanted = datetime.strptime(args.day, "%Y-%m-%d").date()
+        except ValueError as e:
+            raise CliError("--day needs a date like 2026-03-04") from e
+        rows = daily[daily["date"] == wanted]
+        if rows.empty:
+            raise CliError(f"{wanted} is outside the data ({daily['date'].iloc[0]} .. {daily['date'].iloc[-1]})")
+        _print_days(rows)
+        sessions = tu.sessions[tu.sessions["local_date"] == wanted]
+        print(f"\n{len(sessions)} sessions")
+        for r in sessions.itertuples(index=False):
+            print(f"  {_local(r.start_ts, r.tz_offset_min)}-{_local(r.end_ts, r.tz_offset_min)}  active {_hhmm(r.active_s / 60):>5}"
+                  f"  work {_hhmm(r.work_s / 60):>5}  meetings {_hhmm(r.meeting_s / 60):>5}  "
+                  f"{r.visits} visits, {r.commits} commits, {r.notes} notes, {r.sent} sent, {r.meetings} meetings")
+        focus = tu.focus[tu.focus["local_date"] == wanted]
+        print(f"\n{len(focus)} focus blocks")
+        for r in focus.itertuples(index=False):
+            print(f"  {_local(r.start_ts, r.tz_offset_min)}-{_local(r.end_ts, r.tz_offset_min)}  {_hhmm(r.minutes):>5}"
+                  f"  {r.n_events} events, {r.switches} switches between sites/repositories, {r.glances} glances")
+    else:
+        if args.days < 1:
+            raise CliError("--days must be at least 1")
+        _print_days(daily.tail(args.days))
+    p = tu.params
+    print(f"\nsettings: session gap {p.session_gap_s // 60} min, credit {p.credit_s // 60} min after each event, focus blocks of "
+          f"{p.focus_min_s // 60}+ min with idle gaps up to {p.focus_gap_s // 60} min, day starts {p.day_start_hour:02d}:00. "
+          "Received email and all-day entries are not counted as activity.")
+    return 0
+
+
+def _print_days(rows) -> None:
+    print(f"{'date':<10} {'day':<3} {'work':>5} {'comms':>5} {'leis.':>5} {'other':>5} {'meet':>5} {'focus':>5} {'blk':>3}  {'first':>8} {'last':>8}")
+    for r in rows.itertuples(index=False):
+        print(f"{r.date.isoformat():<10} {WEEKDAYS[r.weekday]:<3} {_hhmm(r.work_min):>5} {_hhmm(r.comms_min):>5} {_hhmm(r.leisure_min):>5} "
+              f"{_hhmm(r.other_min):>5} {_hhmm(r.meeting_min):>5} {_hhmm(r.focus_min):>5} {r.focus_blocks:>3}  "
+              f"{_clock(r.first_hour):>8} {_clock(r.last_hour):>8}")
+
+
+def _classes(conn, args) -> int:
+    classes = _load_classes(args)
+    source = args.classes or (get_settings().classes_path if get_settings().classes_path.exists() else "built-in defaults only")
+    rows = conn.execute("SELECT category, COUNT(*) n FROM events WHERE kind = 'visit' GROUP BY category ORDER BY n DESC, category").fetchall()
+    groups: dict[str, list] = {c: [] for c in ("work", "comms", "leisure", "other")}
+    for r in rows:
+        groups[classes.of_domain(r["category"])].append((r["category"] or "(none)", r["n"]))
+    print(f"rules: {source}")
+    for cls in ("work", "comms", "leisure"):
+        items = groups[cls]
+        shown = ", ".join(f"{d} {n}" for d, n in items[:6]) or "-"
+        print(f"{cls:<8} {sum(n for _, n in items):>7} visits  {shown}")
+    other = groups["other"]
+    print(f"{'other':<8} {sum(n for _, n in other):>7} visits  (not in any list; most visited first)")
+    for d, n in other[: args.top]:
+        print(f"           {n:>7}  {d}")
+    print('\nTo place a domain, write a JSON file like {"work": ["example.com"], "leisure": ["news.example.net"]} '
+          "and pass it with --classes (or save it as the default file above).")
+    return 0
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -245,8 +364,12 @@ def main(argv=None) -> int:
                     return _privacy(conn)
                 if args.cmd == "forget":
                     return _forget(conn, args)
+                if args.cmd == "timeuse":
+                    return _timeuse(conn, args)
+                if args.cmd == "classes":
+                    return _classes(conn, args)
                 return _import(conn, args)
-    except (ConnectorError, VaultError, CliError, NetworkBlocked) as e:
+    except (ConnectorError, VaultError, CliError, NetworkBlocked, ClassRulesError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 

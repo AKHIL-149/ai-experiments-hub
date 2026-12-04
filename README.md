@@ -132,9 +132,9 @@ Cloud APIs (Anthropic Claude, OpenAI) are available as an option for projects th
 
 https://github.com/user-attachments/assets/04a92551-2163-4014-888b-cad49878d112
 
-**17. Personal Data Analytics & Insights Engine** (Python) 🚧 In progress (steps 1-2 of 8)
+**17. Personal Data Analytics & Insights Engine** (Python) 🚧 In progress (steps 1-3 of 8)
 - Privacy-first analytics on your own traces, all local: reads browser history, git commits, a calendar export, a notes folder and an email archive, keeping only what is needed (a site's domain, not the address; an email's domain and subject, never the body)
-- Built so far: the five readers, a repeatable all-or-nothing import into SQLite, a generated test person whose patterns are planted and recorded in an answer key (so later detectors can be scored on finding them and on not inventing others), and the privacy tools: a guard that stops any connection to another computer (also checked by running the whole tool under macOS's own no-network sandbox), forgetting that really erases, an optional encrypted database, owner-only files
+- Built so far: the five readers, a repeatable all-or-nothing import into SQLite, a generated test person whose patterns are planted and recorded in an answer key (so later detectors can be scored on finding them and on not inventing others), and the privacy tools: a guard that stops any connection to another computer (also checked by running the whole tool under macOS's own no-network sandbox), forgetting that really erases, an optional encrypted database, owner-only files; and the time-use model: who owned each minute (work, comms, leisure, other, meetings), sessions, focus blocks and a row per day, checked against scripted days with known answers and a separate second-by-second version of the rules
 - Planned: weekly rhythms, trends and anomalies with their evidence and a significance test, questions in plain language (the model plans, code computes), reports and dashboards, forecasts kept only if they beat a plain baseline
 - 📖 [README](python-projects/17-personal-analytics-engine/README.md) - what each source keeps and drops, how it was tested, and known limits
 - _Note: only the generated person has been read end to end; no real browsing, mail or calendar was imported. There are no insights, queries or screens yet._
@@ -228,7 +228,7 @@ ai-experiments-hub/
 - [x] Project 14: Multi-Agent Orchestrator ✅ (Task execution, DAG workflow step-advancement, and dashboard verified end-to-end with real local Ollama calls; cross-step data passing between workflow steps is a known gap - see [usage guide](python-projects/14-multi-agent-orchestrator/USAGE_GUIDE.md))
 - [x] Project 15: Video Understanding Platform ✅ (Ingestion, analysis pipeline, search, highlights, and clip creation working end-to-end; chapters/timeline/similar-videos/highlight-reels are backend-only, no UI yet)
 - [x] Project 16: Knowledge Graph Builder ✅ (Extraction with checked quotes, entity resolution, graph-RAG, time, conflicts and claim checking, web app and export working with a local Ollama model; Cypher export tried on Neo4j 5.26 only, cloud model clients never run live - see [README](python-projects/16-knowledge-graph-builder/README.md))
-- [ ] Project 17: Personal Data Analytics & Insights Engine 🚧 (steps 1-2 of 8: five source readers, repeatable import, a generated test person, and the privacy tools; no insights, queries or screens yet - see [README](python-projects/17-personal-analytics-engine/README.md))
+- [ ] Project 17: Personal Data Analytics & Insights Engine 🚧 (steps 1-3 of 8: five source readers, repeatable import, a generated test person, the privacy tools, and the time-use model; no insights, queries or screens yet - see [README](python-projects/17-personal-analytics-engine/README.md))
 
 ## Learning Resources
 

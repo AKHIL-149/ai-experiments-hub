@@ -1,4 +1,4 @@
-"""Settings: where the local database lives and which time zone "local time" means."""
+"""Settings: where the local database lives, which time zone "local time" means, and where your activity rules are."""
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,9 +23,11 @@ class Settings:
     data_dir: Path
     db_path: Path
     tz: str
+    classes_path: Path       # your activity rules (which domain is work, leisure...); used only if the file exists
 
 
 def get_settings() -> Settings:
     data_dir = Path(os.environ.get("PA_DATA_DIR") or ROOT / "data").expanduser()
     db_path = Path(os.environ.get("PA_DB_PATH") or data_dir / "analytics.db").expanduser()
-    return Settings(data_dir=data_dir, db_path=db_path, tz=os.environ.get("PA_TZ") or system_timezone_name())
+    classes_path = Path(os.environ.get("PA_CLASSES") or data_dir / "classes.json").expanduser()
+    return Settings(data_dir=data_dir, db_path=db_path, tz=os.environ.get("PA_TZ") or system_timezone_name(), classes_path=classes_path)
