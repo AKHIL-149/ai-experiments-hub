@@ -58,6 +58,8 @@ class Data:
     hours: dict[str, np.ndarray] = field(default_factory=dict)   # stream -> (days, 8) event counts per 3-hour block
     replies: pd.DataFrame | None = None     # one row per reply found: date the mail arrived, minutes until the reply (behind reply_min)
     params: Params = DEFAULT_PARAMS
+    notes: pd.DataFrame | None = None       # one row per note with a word count: date, words (behind note_words)
+    segments: pd.DataFrame | None = None    # the time-use segments with the day each starts on: who owned which minutes, by domain
 
     @property
     def n_days(self) -> int:
@@ -72,8 +74,9 @@ def build(conn, params: Params = DEFAULT_PARAMS, classes: Classes | None = None)
     tu = compute_from_db(conn, params, classes)
     daily = tu.daily
     if daily.empty:
-        return Data(days=pd.DataFrame(columns=["date", "weekday"] + [m.name for m in METRICS]), params=params)
-    days = daily[["date", "weekday"] + [m.name for m in METRICS if m.name in daily.columns]].reset_index(drop=True)
+        return Data(days=pd.DataFrame(columns=["date", "weekday"] + [m.name for m in METRICS]), params=params,
+                    replies=pd.DataFrame(columns=["date", "minutes"]), notes=pd.DataFrame(columns=["date", "words"]))
+    days = daily.reset_index(drop=True).copy()          # every time-use column (the insights read only the METRICS ones)
     first = (daily["date"].iloc[0] - date(1970, 1, 1)).days
     n = len(days)
     ds = params.day_start_hour * 3600
@@ -119,7 +122,12 @@ def build(conn, params: Params = DEFAULT_PARAMS, classes: Classes | None = None)
             words[int(d)].append(value)
     days["note_words"] = [float(np.median(words[d])) if d in words else np.nan for d in range(n)]
     replies.insert(0, "date", [days["date"].iloc[d] for d in replies["day"]] if len(replies) else [])
-    return Data(days=days, hours=hours, replies=replies.drop(columns="day"), params=params)
+    notes = pd.DataFrame([(days["date"].iloc[d], w) for d in sorted(words) for w in words[d]], columns=["date", "words"])
+    seg = tu.segments.copy()
+    seg_day = _day_index(seg["start_ts"].to_numpy(), seg["tz_offset_min"].to_numpy(), ds) - first
+    seg = seg[(seg_day >= 0) & (seg_day < n)].assign(date=[days["date"].iloc[d] for d in seg_day[(seg_day >= 0) & (seg_day < n)]])
+    seg["minutes"] = (seg["end_ts"] - seg["start_ts"]) / 60
+    return Data(days=days, hours=hours, replies=replies.drop(columns="day"), params=params, notes=notes, segments=seg)
 
 
 def weeks_of(data: Data) -> np.ndarray:

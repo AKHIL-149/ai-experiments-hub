@@ -103,6 +103,16 @@ def build_parser() -> argparse.ArgumentParser:
     ins.add_argument("--alpha", type=float, default=0.05, help="false discovery rate for the correction (default: %(default)s)")
     ins.add_argument("--day-start", type=int, metavar="HOUR", help="hour the day starts, 0-12 (default here: 4)")
     ins.add_argument("--truth", metavar="FILE", help="the synthetic person's truth.json: say which planted patterns were found")
+    ask = sub.add_parser("ask", help="a question in plain words, turned into a query plan that code runs")
+    ask.add_argument("question")
+    ask.add_argument("--parser", choices=["rules", "model"], default="rules",
+                     help="who reads the question: the keyword rules (default; they scored as well as the best local model "
+                          "on held-out questions) or a local model through Ollama, falling back to the rules if none is running")
+    ask.add_argument("--model", help="Ollama model for --parser model (default: PA_MODEL or llama3.1:8b)")
+    ask.add_argument("--today", metavar="YYYY-MM-DD", help="the day 'today' means (default: today, or the last day of data if earlier)")
+    ask.add_argument("--plan", action="store_true", help="also print the query plan as JSON")
+    ask.add_argument("--evidence", action="store_true", help="also print the rows the answer was computed from")
+    ask.add_argument("--rows", type=int, default=20, help="table and evidence rows to print (default: %(default)s)")
     return p
 
 
@@ -456,6 +466,66 @@ def _print_scorecard(report, truth: dict) -> None:
     print(f"  {len(sc.others)} other findings: not in the key, so neither right nor wrong (real features of this random person, or chance)")
 
 
+def _ask(conn, args) -> int:
+    import json
+    from datetime import date
+
+    from src.ask.execute import Context, execute
+    from src.ask.llm import LLMError, Ollama
+    from src.ask.parse import understand
+    from src.ask.plan import PlanError
+    from src.insights.metrics import DEFAULT_PARAMS, build
+    if args.rows < 1:
+        raise CliError("--rows must be at least 1")
+    today = None
+    if args.today:
+        try:
+            today = date.fromisoformat(args.today)
+        except ValueError as e:
+            raise CliError(f"--today must be a date like 2026-05-24, not {args.today!r}") from e
+    data = build(conn, DEFAULT_PARAMS, _load_classes(args))
+    try:
+        ctx = Context.of(data, today)
+    except PlanError as e:
+        raise CliError(str(e)) from e
+    client = None
+    if args.parser == "model":
+        try:
+            client = Ollama(model=args.model)
+        except LLMError as e:
+            raise CliError(str(e)) from e
+    last = data.days["date"].iloc[-1]
+    parsed = understand(args.question, ctx.today, ctx.first, last, parser=args.parser, client=client)
+    if args.plan or parsed.plan is None:
+        print(f"plan ({parsed.source}): {json.dumps(parsed.raw)}")
+    if parsed.source == "rules (model unavailable)":
+        print(f"note: the model could not be used ({parsed.error}), so the keyword rules read the question")
+    if parsed.plan is None:
+        raise CliError(f"the question could not be turned into a plan that can be run: {parsed.error}")
+    try:
+        result = execute(parsed.plan, ctx)
+    except PlanError as e:
+        raise CliError(str(e)) from e
+    print(f"Understood as: {result.understood}")
+    print(result.answer)
+    for n in result.notes:
+        print(f"  note: {n}")
+    fmt = lambda x: f"{x:.2f}"  # noqa: E731
+    plan = parsed.plan
+    single = plan.kind == "measure" and plan.by == "none" and plan.compare is None      # the sentence already says it all
+    if len(result.table) and plan.kind != "unsupported" and not single:
+        t = result.table
+        print(f"\n{t.head(args.rows).to_string(index=False, float_format=fmt)}" + (f"\n({len(t)} rows, first {args.rows})" if len(t) > args.rows else ""))
+    if args.evidence:
+        ev = result.evidence
+        if len(ev):
+            print(f"\nevidence ({len(ev)} rows{', first ' + str(args.rows) if len(ev) > args.rows else ''}):")
+            print(ev.head(args.rows).to_string(index=False, float_format=fmt))
+        else:
+            print("\nevidence: no rows")
+    return 0
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -480,6 +550,8 @@ def main(argv=None) -> int:
                     return _classes(conn, args)
                 if args.cmd == "insights":
                     return _insights(conn, args)
+                if args.cmd == "ask":
+                    return _ask(conn, args)
                 return _import(conn, args)
     except (ConnectorError, VaultError, CliError, NetworkBlocked, ClassRulesError) as e:
         print(f"error: {e}", file=sys.stderr)

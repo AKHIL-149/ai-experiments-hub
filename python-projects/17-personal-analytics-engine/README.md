@@ -3,7 +3,7 @@
 Reads your own digital traces (browser history, git commits, calendar, notes, email) from exports and folders on your own
 computer, and turns them into time-use insights, trends and answers. Everything runs locally: no cloud upload, no account.
 
-**Status: steps 1 to 4 of 8 are built (the sources and a synthetic test person; the privacy tools; the time-use model; insights with evidence and significance tests). There are no questions in plain language, charts or screens yet.**
+**Status: steps 1 to 5 of 8 are built (the sources and a synthetic test person; the privacy tools; the time-use model; insights with evidence and significance tests; questions in plain words, turned into a query plan that code runs). There are no charts, forecasts or screens yet.**
 
 | Step | What | State |
 |---|---|---|
@@ -11,15 +11,15 @@ computer, and turns them into time-use insights, trends and answers. Everything 
 | 2 | Privacy layer (network guard, forget for real, optional encrypted database, owner-only files) | done |
 | 3 | Time-use model (who owned each minute, sessions, focus blocks, days) | done |
 | 4 | Insights: trends, weekly rhythms, changes, unusual days and weeks, each with its evidence rows, size and a significance test | done |
-| 5 | Natural-language questions (the model writes a query plan, code runs it) | not started |
+| 5 | Questions in plain words: a parser (keyword rules, or a local model) writes a query plan, code checks and runs it | done |
 | 6 | Reports and dashboards (plotly) | not started |
 | 7 | Forecasts and suggestions, kept only if they beat a plain baseline | not started |
 | 8 | Web app (React + plotly.js), evaluation, final docs, export | not started |
 
 ## Principles this is built on
 
-- **Code computes every number; the model only talks.** A local 8B model is poor at arithmetic. It will turn a question into a
-  structured query and explain a result, never produce a figure itself. (Steps 5 onward.)
+- **Code computes every number; the model only reads the question.** A local 8B model is poor at arithmetic and dates. In step 5
+  it turns a question into a structured query plan and nothing else: it never sees the data and never writes a figure. (Step 5.)
 - **Every insight shows its evidence**: the rows behind it, the size of the effect, and a test against chance with a correction for
   looking at many patterns at once. (Step 4.)
 - **Privacy is decided where the data is read.** Each connector drops the private parts before anything reaches the database (table
@@ -50,7 +50,8 @@ python3 -m src.cli classes                  # which domains count as what, and t
 python3 -m src.cli insights                 # patterns, each with its size and how unlikely it is by chance
 python3 -m src.cli insights --evidence day:visits:2026-02-20   # the rows behind one finding
 python3 -m src.cli insights --truth data/synth/truth.json      # which planted patterns were found
-python3 -m pytest
+python3 -m src.cli ask "Which weekday do I have the most meetings?"   # a question in plain words
+python3 -m pytest                            # add -m ollama for the two tests that need a running local model
 ```
 
 The database is `data/analytics.db` (git-ignored). `PA_DB_PATH`, `PA_DATA_DIR` and `PA_TZ` override the location and the time zone
@@ -172,6 +173,78 @@ commits, visits and sent mail, how many fell in each 3-hour block of each day.
   weekends, afternoon browsing at weekends), which is real in the data but not listed as a pattern. The scorecard counts them as neither
   right nor wrong.
 
+## Questions in plain words (step 5)
+
+```bash
+python3 -m src.cli ask "How many commits did I make last week?"
+python3 -m src.cli ask "Which weekday do I have the most meetings?" --plan --evidence   # also the plan and the rows behind it
+python3 -m src.cli ask "Compare my work time in March and April"
+python3 -m src.cli ask "Any unusual weeks?"
+python3 -m src.cli ask "How long do I usually take to answer email?" --parser model     # a local model reads the question
+python3 -m src.cli ask "How many commits did I make last week?" --today 2026-03-15      # choose what 'today' means
+```
+
+```
+Understood as: Total time in meetings, by weekday, 2026-01-05 to 2026-05-24 (all the data; 140 days), most first
+Most: Wednesday, with 57 h 00 min; next Tuesday, with 14 h 15 min.
+```
+
+- **A question becomes a query plan**: a small JSON object in a closed vocabulary. It names one of 18 measures (minutes of work, comms,
+  leisure, other sites, meetings, focus and all activity; counts of commits, visits, notes, sent emails, meetings, sessions and focus
+  blocks; first and last activity; reply time; note length), a statistic (total, average, median, highest or lowest day), a period
+  (`last_week`, `last_days` 10, `month` 2026-03, a day, a range...), which days count (weekdays, weekends, Mondays...), an optional
+  grouping (by day, weekday, week, month, site or 3-hour block) with an order and a limit, and an optional second period to compare
+  with. Or it asks for the step-4 insights of some kinds, or says the question is `unsupported`, with the reason.
+- **Code checks the plan and does the rest.** It refuses plans that cannot be computed, with a reason (a total of start times, a
+  site split of commits, a comparison that is also grouped...). It turns the period into dates: the parser writes `last_week`, never
+  a date it worked out. Then it computes the answer with pandas from the same day table the insights use. The output starts with
+  an "Understood as" line built from the plan, so a misread question shows. Then come the answer sentence, the table and notes:
+  'today' is the last day of data when the data ends earlier, and a period cut short at the edge of the data is said to be.
+  `--evidence` prints the rows the answer was computed from. A sentence is never written by a model.
+- **Two parsers.** The default is keyword rules: word lists and regular expressions. `--parser model` uses a local model through
+  Ollama (`llama3.1:8b` unless `--model` or `PA_MODEL` says otherwise). The model sees the question, today's date, the span of the
+  data and the vocabulary, with ten worked examples; it never sees the data. Ollama holds its answer to the plan's JSON schema
+  (temperature 0, a fixed seed, no hidden reasoning). A plan the checks refuse goes back once, with the reason. If no model is
+  running, the rules answer and the output says so.
+- **Local only.** The model client refuses any address that is not this computer (`PA_OLLAMA_URL` included). The network guard is a
+  second lock, and under the no-network sandbox `ask --parser model` falls back to the rules rather than reaching anything.
+
+**Scored on questions with known answers.** I wrote 70 questions about the synthetic person, each with the plans that answer it.
+30 are for development: the examples, the prompt and the rules were tuned on them. 40 are held out: written before any prompt or rule
+existed, frozen by hash (`eval/run_ask_eval.py` refuses to score a changed file), never looked at while tuning, and run once per
+parser after tuning stopped (the results are in `eval/results/`). A plan passes if running it gives the same answer as an accepted
+plan: the same number; the same two numbers for a comparison, in either order; the same top row; the same rows; the same set of
+findings; or "unsupported" when that is right. So two plans that mean the same thing both pass. The questions cover every kind of
+answer, and 11 of the 70 (5 + 6) should be refused (texts, people, money, the future, received mail).
+
+| Parser | Development (30) | Held out (40) | Time per question |
+|---|---|---|---|
+| Keyword rules (the default) | 30 | **35 (88%)** | under 1 ms |
+| qwen3:14b | 28 | **35 (88%)** | 1.9 s |
+| qwen3:8b | 22 | 33 (82%) | 1.1 s |
+| llama3.1:8b | 20 | 31 (78%) | 1.0 s |
+
+- **No model beat the rules on the held-out questions; the best one tied.** We agreed a model has to beat the plain baseline to be
+  used by default, so the rules stay the default and the model is opt-in. The two fail on different questions. The rules read "top 5
+  work sites by time" as visits, "the last two weeks" as a split by week, "time on email" as unsupported, "least active weekday"
+  without the weekday split, and "more on leisure sites in April than in March" as a split by site. qwen3:14b used last month for
+  "this month", split a 30-day total by day, read "commits on Tuesdays" as by weekday, and picked the wrong kinds of insight twice.
+  Combining the two might beat both, but measuring that would need new held-out questions, because these 40 have now been seen.
+- **llama3.1:8b**, the model we chose for this project, did worst. Mostly it called answerable questions unsupported (the start
+  of the day, pages visited on a date, emails by time of day, meetings on a date), sometimes giving a reason copied from an
+  example. Prompt changes on the development set moved it between 19 and 21 of 30 without a clear direction.
+- **Changes made while tuning on the development questions** (and so in place for the held-out run):
+  - The examples show the fields in the schema's order. Ollama makes the model write fields in that order, and examples with
+    the period last made all three models leave the period out.
+  - The default statistic depends on the measure: total for amounts, average for times and per-item measures.
+  - Two slips are mended before checking: a "highest" with a grouping becomes an order, and a comparison with a grouping is
+    dropped.
+  - The grader was made to accept a comparison in either order, and a grouping into a single group as a single value.
+  - A development question ("more meetings this month than last") now also accepts a count of meetings, not only their minutes.
+- **Read these numbers with care.** I wrote both question sets and the rules, so the rules' 88% is for questions phrased the way I
+  phrase them. A real person's wording will probably hurt the rules more than the model; that has not been measured. 40 questions
+  give a wide margin: 35 of 40 is roughly 74% to 95% at 95% confidence (Wilson interval).
+
 ## What each source keeps and drops
 
 | Source | Read from | Kept | Dropped |
@@ -200,7 +273,7 @@ The same seed gives byte-identical files. A different seed gives a different per
 
 ## Verification
 
-- **960 tests** (292 from steps 1-2, 526 for step 3, 142 for step 4; many are the same check over different seeds): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
+- **1,101 tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
   and import rules (repeatable, all-or-nothing), the command line, the synthetic person (reproducible; reads back to exactly the planned
   counts; every planted pattern is measurably in the imported data; the no-pattern streams measurably have none), and the privacy tools
   (network guard, operating-system sandbox run, forgetting, the encrypted file, permissions, the report).
@@ -245,6 +318,21 @@ The same seed gives byte-identical files. A different seed gives a different per
   replies look slow (a reply sent on Saturday answers mail that waited since Friday), so they are dated by when the mail arrived;
   leaving the below-share blocks out of the correction made it too lenient (6.5% of null p-values ≤ 0.05; 4.1% now); and a change
   split on plain means was dragged a month late by the quiet week, so it is found on ranks.
+- **`ask`, three ways**: each period type resolved by hand around month and year ends, and on a Sunday, a Wednesday and a Monday;
+  every refusal of the plan checks; the executor on a hand-built month where every answer is worked out on paper (totals, averages,
+  medians, the highest day and its date, day filters, comparisons and their notes, each grouping, unique visits per site, minutes by
+  kind of site, 3-hour blocks, insights filtered by kind, measure and date, and when the 'today' note appears); the parser with a
+  stand-in model (the retry message, the fallback, the cleaning) and the client with a stand-in server (every failure becomes a plain
+  error; only this computer's addresses are accepted); and the command, including on the synthetic person, under the no-network
+  sandbox, and with every accepted plan in both question sets checked to give an answer. A test fails if the rules' scores stop
+  matching this README.
+- **Break-testing `ask`**: 83 deliberate bugs in the plan, its checks and periods, the executor, the grader, the rules, the prompt
+  and retry, the local-only client and the command. First round: 73 caught, 10 survived. Three cannot change behaviour (the second
+  period's rows were built from a copy of the plan that differs only in a field that step ignores; the first and the last row of a
+  one-row table; a guard against `False` where `False` cannot occur). Seven were gaps in my tests, all now covered and re-run caught:
+  data that runs past the real today; a split into several weeks graded as a single value because its first row happened to match;
+  "the last 2 weeks" counted as 2 days; received mail refused for the wrong reason; a retry that dropped the examples; "lowest" with a
+  grouping turned into "most first"; and a one-number answer printing a table it does not need.
 - **Real defects found by the new tests, now fixed**: a passphrase was silently cut at its first NUL character (so `pw` and `pw\0x` opened
   the same file; the passphrase is now hashed to plain text first); a failed `encrypt` had already switched the original database's journal
   mode, so "nothing was changed" was not true (it now reads a snapshot and leaves the original alone); and sealing an image taken from a
@@ -261,7 +349,17 @@ The same seed gives byte-identical files. A different seed gives a different per
 - **Notes have one time each** (the last edit); a note edited ten times is one event, so writing *activity* cannot be seen from notes yet.
 - **A source that shrinks keeps its old rows.** If Chrome trims its history, importing again does not delete what was already read.
 - **Chrome and notes use the time zone you set now**, not where you were on the day; email and git carry their own offsets, calendars their own zones.
-- **Not here yet:** questions in plain language, charts, forecasts, screens.
+- **Not here yet:** charts, forecasts, screens, and a model-worded explanation of an answer (planned for step 5, not built: every
+  answer sentence is a template filled by code).
+- **`ask` answers only what fits the plan's vocabulary.** It cannot answer two measures at once, ratios ("what share of my time is
+  work"), hours of the day as a filter ("after 9 pm"), comparisons between sites or between weekdays, or anything about one
+  meeting or one email. Those are refused or answered as the closest plan, and the "Understood as" line is how to tell which.
+  Questions are English only. "Insights in April" can filter only dated findings (changes, unusual days and weeks); trends and weekly
+  rhythms are about the whole span. A month named without a year is the most recent one not after 'today'.
+- **The keyword rules are brittle in ways a test set of 40 does not show.** Word order matters ("did I receive mail" is refused as
+  received mail; "mail did I receive" is read as time on email), "weeks" anywhere means a split by week, and a plural like "emails" is
+  not the word "email". The "Understood as" line shows such misreadings; `--parser model` reads wording more loosely but makes other
+  mistakes (above).
 - **Insights are about this data, not about you.** A finding says a pattern is unlikely to be chance *in these weeks of traces*; it does
   not say why, and with 20 weeks a slow trend can be real and still missed (the planted commit rise is). The tests treat days (or
   weeks) as exchangeable, which real days are not quite (a busy week tends to follow a busy week), so p-values on real data will be
@@ -302,6 +400,9 @@ src/
   synth/       persona.py (the made-up person and its answer key); episodes.py (scripted days with known sessions and focus blocks)
   insights/    metrics.py (the day table the insights read); stats.py (permutation tests, Benjamini-Hochberg, Kendall, change
                statistic, robust scale); detect.py (the five kinds of finding); evaluate.py (scoring against the answer key)
-  cli.py       synth / import / sources / privacy / forget / encrypt / timeuse / classes / insights
-tests/         960 tests
+  ask/         plan.py (the query plan, its checks, periods to dates); execute.py (running a plan); rules.py (the keyword parser);
+               llm.py (the local-only Ollama client); parse.py (the prompt, the retry and the fallback); grade.py (scoring a parser)
+  cli.py       synth / import / sources / privacy / forget / encrypt / timeuse / classes / insights / ask
+eval/          ask_dev.json, ask_test.json (the questions and accepted plans); run_ask_eval.py; results/ (the held-out runs)
+tests/         1,101 tests (+2 that need Ollama)
 ```

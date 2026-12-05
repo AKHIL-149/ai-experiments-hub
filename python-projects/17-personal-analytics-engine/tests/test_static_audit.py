@@ -6,7 +6,8 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 NETWORK_MODULES = {"socket", "ssl", "http", "urllib3", "requests", "httpx", "aiohttp", "smtplib", "ftplib", "telnetlib", "poplib",
                    "imaplib", "nntplib", "xmlrpc", "websockets", "websocket", "paramiko", "webbrowser", "asyncio.streams"}
 NETWORK_SUBMODULES = {"urllib.request"}
-ALLOWED_NETWORK = {"src/core/privacy.py": {"socket"}}            # the guard has to import it to patch it
+ALLOWED_NETWORK = {"src/core/privacy.py": {"socket"},            # the guard has to import it to patch it
+                   "src/ask/llm.py": {"httpx"}}                   # the local model; refuses any address but this computer's
 ALLOWED_SUBPROCESS = {"src/connectors/git.py", "src/synth/persona.py"}   # `git log`; `git init` / `git fast-import` for the made-up repository
 
 

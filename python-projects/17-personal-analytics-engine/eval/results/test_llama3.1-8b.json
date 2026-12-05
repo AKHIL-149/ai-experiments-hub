@@ -1,0 +1,541 @@
+{
+ "set": "test",
+ "parser": "model llama3.1:8b",
+ "passed": 31,
+ "total": 40,
+ "seconds_per_question": 0.97,
+ "questions": [
+  {
+   "q": "How much time did I spend in meetings last week?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "meeting_min",
+    "period": {
+     "type": "last_week"
+    }
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How many commits did I make in March?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "commits",
+    "period": {
+     "type": "month",
+     "month": "2026-03"
+    }
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "What time do I usually start my day on weekdays?",
+   "check": "value",
+   "passed": false,
+   "plan": {
+    "kind": "unsupported",
+    "reason": "start time of the day is not recorded"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "Which weekday has the most meetings?",
+   "check": "top",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "meetings",
+    "stat": "total",
+    "by": "weekday",
+    "order": "most"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How many emails did I send in April?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "sent",
+    "period": {
+     "type": "month",
+     "month": "2026-04"
+    }
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "What's the average time I take to answer an email?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "reply_min",
+    "stat": "average"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "Which websites did I visit most last month?",
+   "check": "top",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "visits",
+    "period": {
+     "type": "last_month"
+    },
+    "by": "site",
+    "order": "most"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "On which day did I commit the most?",
+   "check": "top",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "commits",
+    "stat": "max"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How long were my focus blocks in total over the last 30 days?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "focus_min",
+    "stat": "total",
+    "period": {
+     "type": "last_days",
+     "n": 30
+    }
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "Did I spend more time on leisure sites in April than in March?",
+   "check": "compare",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "leisure_min",
+    "period": {
+     "type": "month",
+     "month": "2026-04"
+    },
+    "compare": {
+     "type": "month",
+     "month": "2026-03"
+    }
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "When do I usually finish for the day?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "last_hour",
+    "stat": "average"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How many hours did I work per day on average this month?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "work_min",
+    "stat": "average",
+    "period": {
+     "type": "this_month"
+    }
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "What were my busiest weeks?",
+   "check": "top",
+   "passed": false,
+   "plan": {
+    "kind": "insights",
+    "measure": "active_min",
+    "insight_kinds": [
+     "week"
+    ]
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "At what time of day do I commit most?",
+   "check": "top",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "commits",
+    "by": "hour",
+    "order": "most"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How many notes did I edit on weekends?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "notes",
+    "stat": "total",
+    "days": "weekends"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How many pages did I visit on February 20?",
+   "check": "value",
+   "passed": false,
+   "plan": {
+    "kind": "unsupported",
+    "reason": "the text of emails or notes, names or addresses of people, titles, emails received, health, music, money or location data, and the future are not recorded"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "Show my meeting time per month",
+   "check": "rows",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "meeting_min",
+    "stat": "total",
+    "by": "month"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "What was my most active day ever?",
+   "check": "top",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "active_min",
+    "stat": "max"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "Was anything unusual in April?",
+   "check": "set",
+   "passed": true,
+   "plan": {
+    "kind": "insights",
+    "insight_kinds": [
+     "week"
+    ]
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "What patterns did you find in my commits?",
+   "check": "set",
+   "passed": false,
+   "plan": {
+    "kind": "insights",
+    "measure": "commits",
+    "insight_kinds": [
+     "trend"
+    ]
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "What did my boss say in his last email?",
+   "check": "unsupported",
+   "passed": true,
+   "plan": {
+    "kind": "unsupported",
+    "reason": "the text of emails is never read"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How many steps did I walk yesterday?",
+   "check": "unsupported",
+   "passed": true,
+   "plan": {
+    "kind": "unsupported",
+    "reason": "location data is not recorded"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "Which colleague do I email the most?",
+   "check": "unsupported",
+   "passed": true,
+   "plan": {
+    "kind": "unsupported",
+    "reason": "the names or addresses of people are not recorded"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How much will I work next week?",
+   "check": "unsupported",
+   "passed": true,
+   "plan": {
+    "kind": "unsupported",
+    "reason": "the future is not recorded"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "Which song did I listen to most this year?",
+   "check": "unsupported",
+   "passed": true,
+   "plan": {
+    "kind": "unsupported",
+    "reason": "music is not recorded"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "What was the title of my meeting on Wednesday?",
+   "check": "unsupported",
+   "passed": true,
+   "plan": {
+    "kind": "unsupported",
+    "reason": "meeting titles are not recorded"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "What's my average number of commits on Tuesdays?",
+   "check": "value",
+   "passed": false,
+   "plan": {
+    "kind": "measure",
+    "measure": "commits",
+    "stat": "average",
+    "by": "day",
+    "order": "most"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How did the number of emails I sent in January compare with May?",
+   "check": "compare",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "sent",
+    "period": {
+     "type": "month",
+     "month": "2026-01"
+    },
+    "compare": {
+     "type": "month",
+     "month": "2026-05"
+    }
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How many sessions did I have last week?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "sessions",
+    "period": {
+     "type": "last_week"
+    }
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "What's the median length of my notes?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "note_words",
+    "stat": "median"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How much time do I spend in meetings on Wednesdays, on average?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "meeting_min",
+    "stat": "average",
+    "days": "wednesday"
+   },
+   "source": "model (2nd try)",
+   "error": ""
+  },
+  {
+   "q": "Which month had the most leisure time?",
+   "check": "top",
+   "passed": false,
+   "plan": {
+    "kind": "measure",
+    "measure": "leisure_min",
+    "stat": "max",
+    "period": {
+     "type": "month"
+    }
+   },
+   "source": "model (2nd try)",
+   "error": "period: Value error, period month needs month"
+  },
+  {
+   "q": "List my top 5 work sites by time",
+   "check": "rows",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "work_min",
+    "by": "site",
+    "order": "most",
+    "limit": 5
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How many focus blocks did I have in the last two weeks?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "focus_blocks",
+    "period": {
+     "type": "last_weeks",
+     "n": 2
+    }
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "When during the day do I send the most emails?",
+   "check": "top",
+   "passed": false,
+   "plan": {
+    "kind": "unsupported",
+    "reason": "the times of emails sent are not recorded"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How much time did I spend on email this week?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "comms_min",
+    "period": {
+     "type": "this_week"
+    }
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "Which is my least active weekday?",
+   "check": "top",
+   "passed": false,
+   "plan": {
+    "kind": "measure",
+    "measure": "active_min",
+    "stat": "total",
+    "days": "weekdays",
+    "order": "least"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "How many meetings did I have on 4 March?",
+   "check": "value",
+   "passed": false,
+   "plan": {
+    "kind": "unsupported",
+    "reason": "names or addresses of people are not recorded"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "What is the latest I have ever been active?",
+   "check": "value",
+   "passed": true,
+   "plan": {
+    "kind": "measure",
+    "measure": "last_hour",
+    "stat": "max"
+   },
+   "source": "model",
+   "error": ""
+  },
+  {
+   "q": "Has my evening activity shifted at some point?",
+   "check": "set",
+   "passed": true,
+   "plan": {
+    "kind": "insights",
+    "measure": "last_hour",
+    "insight_kinds": [
+     "change"
+    ]
+   },
+   "source": "model",
+   "error": ""
+  }
+ ]
+}
