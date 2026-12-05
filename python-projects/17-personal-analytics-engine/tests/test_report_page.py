@@ -148,3 +148,5 @@ def test_the_file_is_written_readable_by_its_owner_only(tmp_path):
     os.chmod(path, 0o644)
     page.write(path, "two")
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600 and path.read_text() == "two"
+    page.write(path, b"\x00\xff")
+    assert path.read_bytes() == b"\x00\xff" and stat.S_IMODE(os.stat(path).st_mode) == 0o600

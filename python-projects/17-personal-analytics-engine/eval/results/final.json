@@ -1,0 +1,1414 @@
+{
+ "seeds": [
+  11,
+  12,
+  13,
+  14,
+  15
+ ],
+ "summary": {
+  "insights_planted_found": "25 of 30",
+  "insights_by_pattern": {
+   "weekly_peak": "4 of 5",
+   "trend_commits": "1 of 5",
+   "late_night_shift": "5 of 5",
+   "dip_week": "5 of 5",
+   "anomaly_day": "5 of 5",
+   "meeting_heavy_wednesday": "5 of 5"
+  },
+  "insights_false_positives": 1,
+  "insights_unaccounted": [
+   36,
+   41,
+   35,
+   40,
+   41
+  ],
+  "days_off_found": "5 of 5",
+  "shuffled_runs_with_findings": "0 of 10",
+  "kept": "41 of 45",
+  "median_gain_when_kept": 0.3325,
+  "coverage_median": 0.8571,
+  "coverage_range": [
+   0.619,
+   0.9762
+  ],
+  "null_kept": "3 of 10",
+  "change_within_a_week": "5 of 5",
+  "suggestions_shown": "0 of 15",
+  "injected_shown": "5 of 10",
+  "export_complete": "5 of 5"
+ },
+ "runs": [
+  {
+   "seed": 11,
+   "insights": {
+    "planted": [
+     {
+      "id": "weekly_peak",
+      "found": false,
+      "detail": "On Thursdays 75% of commits are between 09:00 and 12:00, against 28% on other days."
+     },
+     {
+      "id": "trend_commits",
+      "found": false,
+      "detail": "Commits rose over 20 weeks: from about 16 to 18 a week, +16%. p=0.327, q=0.763"
+     },
+     {
+      "id": "late_night_shift",
+      "found": true,
+      "detail": "Last activity moved later from around 2026-03-14: 21:06 on average before, 23:58 after. p=0.001, q=0.009"
+     },
+     {
+      "id": "dip_week",
+      "found": true,
+      "detail": "Week of 2026-04-06: far fewer page visits than the weeks around it: 84 in the week, against a usual 386 (14.0 robust standard deviations).; Week of 2026-04-06: far less active time than the weeks around it: 6 h 15 min in the week, against a usual 20 h 54 min (10.9 robust standard deviations)."
+     },
+     {
+      "id": "anomaly_day",
+      "found": true,
+      "detail": "Friday 2026-02-20: far more page visits than usual: 456, against a usual 29 for Fridays nearby (36.0 robust standard deviations)."
+     },
+     {
+      "id": "meeting_heavy_wednesday",
+      "found": true,
+      "detail": "Wednesdays have more time in meetings: 2 h 55 min on average, against 31 min on other weekdays (5.6x). p=0.001, q=0.009"
+     }
+    ],
+    "known": [
+     {
+      "id": "vacation",
+      "found": true,
+      "detail": "2 of 2 days"
+     }
+    ],
+    "false_positives": [],
+    "others": [
+     "change:active_min",
+     "change:leisure_min",
+     "change:other_min",
+     "change:visits",
+     "weekday:active_min:Wed",
+     "weekday:active_min:weekend",
+     "weekday:commits:Thu",
+     "weekday:commits:weekend",
+     "weekday:comms_min:weekend",
+     "weekday:first_hour:weekend",
+     "weekday:focus_min:Tue",
+     "weekday:focus_min:weekend",
+     "weekday:last_hour:weekend",
+     "weekday:leisure_min:weekend",
+     "weekday:meeting_min:weekend",
+     "weekday:notes:weekend",
+     "weekday:other_min:Wed",
+     "weekday:other_min:weekend",
+     "weekday:sent:Thu",
+     "weekday:sent:weekend",
+     "weekday:visits:weekend",
+     "weekday:work_min:Fri",
+     "weekday:work_min:Thu",
+     "weekday:work_min:Wed",
+     "weekday:work_min:weekend",
+     "weekday:active_min:Thu",
+     "weekday:sent:Fri",
+     "weekday:comms_min:Thu",
+     "weekday:commits:Fri",
+     "hours:visits:Sat:15-18",
+     "week:leisure_min:2026-04-06",
+     "week:other_min:2026-04-06",
+     "week:work_min:2026-04-06",
+     "week:meeting_min:2026-04-06",
+     "week:notes:2026-04-06",
+     "day:active_min:2026-02-20"
+    ],
+    "found": 45,
+    "tests": 255,
+    "shuffled_findings": [
+     0,
+     0
+    ]
+   },
+   "forecast": {
+    "seed": 11,
+    "main": [
+     {
+      "metric": "active_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.4679,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.2188,
+      "coverage": 0.8333,
+      "candidate_mae": 19.1333,
+      "baseline_mae": 35.956
+     },
+     {
+      "metric": "work_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.3143,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.3125,
+      "coverage": 0.8095,
+      "candidate_mae": 13.1048,
+      "baseline_mae": 19.1123
+     },
+     {
+      "metric": "meeting_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.3696,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.125,
+      "coverage": 0.9286,
+      "candidate_mae": 15.5357,
+      "baseline_mae": 24.6429
+     },
+     {
+      "metric": "focus_min",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.1334,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.75,
+      "coverage": 0.9048,
+      "candidate_mae": 19.0235,
+      "baseline_mae": 21.9508
+     },
+     {
+      "metric": "commits",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.4063,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.0625,
+      "coverage": 0.8571,
+      "candidate_mae": 1.1839,
+      "baseline_mae": 1.994
+     },
+     {
+      "metric": "visits",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.5224,
+      "wins": 6,
+      "weeks": 6,
+      "sign_p": 0.0312,
+      "coverage": 0.9048,
+      "candidate_mae": 6.3571,
+      "baseline_mae": 13.3095
+     },
+     {
+      "metric": "sent",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.2379,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.5,
+      "coverage": 0.8571,
+      "candidate_mae": 1.4517,
+      "baseline_mae": 1.9048
+     },
+     {
+      "metric": "first_hour",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.4598,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.0625,
+      "coverage": 0.8333,
+      "candidate_mae": 0.3865,
+      "baseline_mae": 0.7155
+     },
+     {
+      "metric": "last_hour",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.2365,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.25,
+      "coverage": 0.8571,
+      "candidate_mae": 0.6828,
+      "baseline_mae": 0.8942
+     }
+    ],
+    "null": [
+     {
+      "metric": "reply_min",
+      "kept": false,
+      "chosen": "weekday_median_4w",
+      "gain": -0.0728,
+      "coverage": 0.6897
+     },
+     {
+      "metric": "note_words",
+      "kept": false,
+      "chosen": "weekday_median_4w",
+      "gain": -0.1378,
+      "coverage": 0.88
+     }
+    ],
+    "change": {
+     "planted": "2026-03-16",
+     "found": "2026-03-14",
+     "within_a_week": true
+    },
+    "suggest": [
+     {
+      "id": "meetings_focus",
+      "status": "too few days"
+     },
+     {
+      "id": "late_night_next_start",
+      "status": "not clear on the earlier weeks"
+     },
+     {
+      "id": "late_night_next_focus",
+      "status": "not clear on the earlier weeks"
+     }
+    ],
+    "injected": [
+     {
+      "id": "meetings_focus",
+      "status": "too few days",
+      "statement": "On weekdays with a meeting you had 33 min more time in focus blocks than on weekdays without one (33 min a day on average, against 0 min; 64 and 6 days)."
+     },
+     {
+      "id": "late_night_next_start",
+      "status": "shown",
+      "statement": "On weekdays after activity past 23:00 you started 1 h 36 min later than on other weekdays (first activity at 09:33 on average, against 07:57; 45 and 54 days)."
+     },
+     {
+      "id": "late_night_next_focus",
+      "status": "not clear on the earlier weeks",
+      "statement": "On weekdays after activity past 23:00 you had 17 min less time in focus blocks than on other weekdays (18 min a day on average, against 35 min; 21 and 48 days)."
+     }
+    ]
+   },
+   "export": {
+    "events_in_db": 8452,
+    "events_in_zip": 8452,
+    "days": 140,
+    "days_in_zip": 140,
+    "files": [
+     "README.txt",
+     "events.csv",
+     "sources.csv",
+     "days.csv",
+     "insights.json",
+     "report.json",
+     "forecast.json",
+     "suggest.json"
+    ],
+    "complete": true
+   }
+  },
+  {
+   "seed": 12,
+   "insights": {
+    "planted": [
+     {
+      "id": "weekly_peak",
+      "found": true,
+      "detail": "On Tuesdays 73% of commits are between 09:00 and 12:00, against 33% on other days.; On Thursdays 70% of commits are between 09:00 and 12:00, against 34% on other days."
+     },
+     {
+      "id": "trend_commits",
+      "found": true,
+      "detail": "Commits rose over 20 weeks: from about 7.8 to 26 a week, +108%. p=0.001, q=0.009"
+     },
+     {
+      "id": "late_night_shift",
+      "found": true,
+      "detail": "Last activity moved later from around 2026-03-14: 20:42 on average before, 00:05 (next day) after. p=0.001, q=0.009"
+     },
+     {
+      "id": "dip_week",
+      "found": true,
+      "detail": "Week of 2026-04-06: far less active time than the weeks around it: 5 h 11 min in the week, against a usual 20 h 34 min (12.6 robust standard deviations).; Week of 2026-04-06: far fewer page visits than the weeks around it: 76 in the week, against a usual 386 (11.6 robust standard deviations)."
+     },
+     {
+      "id": "anomaly_day",
+      "found": true,
+      "detail": "Friday 2026-02-20: far more page visits than usual: 399, against a usual 31 for Fridays nearby (47.3 robust standard deviations)."
+     },
+     {
+      "id": "meeting_heavy_wednesday",
+      "found": true,
+      "detail": "Wednesdays have more time in meetings: 2 h 46 min on average, against 38 min on other weekdays (4.4x). p=0.001, q=0.009"
+     }
+    ],
+    "known": [
+     {
+      "id": "vacation",
+      "found": true,
+      "detail": "2 of 2 days"
+     }
+    ],
+    "false_positives": [],
+    "others": [
+     "change:active_min",
+     "change:commits",
+     "change:leisure_min",
+     "change:visits",
+     "change:other_min",
+     "weekday:active_min:weekend",
+     "weekday:commits:weekend",
+     "weekday:comms_min:Wed",
+     "weekday:comms_min:weekend",
+     "weekday:first_hour:weekend",
+     "weekday:focus_min:weekend",
+     "weekday:last_hour:weekend",
+     "weekday:leisure_min:weekend",
+     "weekday:meeting_min:weekend",
+     "weekday:other_min:weekend",
+     "weekday:sent:Thu",
+     "weekday:sent:weekend",
+     "weekday:visits:weekend",
+     "weekday:work_min:Fri",
+     "weekday:work_min:Thu",
+     "weekday:work_min:Tue",
+     "weekday:work_min:Wed",
+     "weekday:work_min:weekend",
+     "weekday:active_min:Wed",
+     "weekday:comms_min:Thu",
+     "weekday:comms_min:Tue",
+     "weekday:focus_min:Fri",
+     "weekday:other_min:Thu",
+     "weekday:meeting_min:Fri",
+     "weekday:focus_min:Thu",
+     "weekday:other_min:Wed",
+     "weekday:active_min:Thu",
+     "hours:commits:Mon:12-15",
+     "hours:visits:Sat:15-18",
+     "hours:visits:Sun:15-18",
+     "hours:commits:Fri:15-18",
+     "week:leisure_min:2026-04-06",
+     "week:work_min:2026-04-06",
+     "week:commits:2026-04-06",
+     "week:focus_min:2026-04-06",
+     "day:active_min:2026-02-20"
+    ],
+    "found": 53,
+    "tests": 255,
+    "shuffled_findings": [
+     0,
+     0
+    ]
+   },
+   "forecast": {
+    "seed": 12,
+    "main": [
+     {
+      "metric": "active_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.5104,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.1875,
+      "coverage": 0.8571,
+      "candidate_mae": 19.7548,
+      "baseline_mae": 40.3512
+     },
+     {
+      "metric": "work_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.2966,
+      "wins": 3,
+      "weeks": 6,
+      "sign_p": 0.4688,
+      "coverage": 0.7381,
+      "candidate_mae": 14.254,
+      "baseline_mae": 20.2635
+     },
+     {
+      "metric": "meeting_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.3243,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.1875,
+      "coverage": 0.8333,
+      "candidate_mae": 17.8571,
+      "baseline_mae": 26.4286
+     },
+     {
+      "metric": "focus_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.2395,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.0938,
+      "coverage": 0.7619,
+      "candidate_mae": 23.2508,
+      "baseline_mae": 30.5726
+     },
+     {
+      "metric": "commits",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.1799,
+      "wins": 6,
+      "weeks": 6,
+      "sign_p": 0.0312,
+      "coverage": 0.619,
+      "candidate_mae": 2.0357,
+      "baseline_mae": 2.4821
+     },
+     {
+      "metric": "visits",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.5173,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.3125,
+      "coverage": 0.8095,
+      "candidate_mae": 5.9762,
+      "baseline_mae": 12.381
+     },
+     {
+      "metric": "sent",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.2621,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.0625,
+      "coverage": 0.881,
+      "candidate_mae": 1.5636,
+      "baseline_mae": 2.119
+     },
+     {
+      "metric": "first_hour",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.3699,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.0625,
+      "coverage": 0.8333,
+      "candidate_mae": 0.5043,
+      "baseline_mae": 0.8003
+     },
+     {
+      "metric": "last_hour",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.2598,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.1875,
+      "coverage": 0.8333,
+      "candidate_mae": 0.6862,
+      "baseline_mae": 0.9271
+     }
+    ],
+    "null": [
+     {
+      "metric": "reply_min",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.1777,
+      "coverage": 0.7667
+     },
+     {
+      "metric": "note_words",
+      "kept": false,
+      "chosen": "weekday_mean_since_change",
+      "gain": -0.1387,
+      "coverage": 0.7619
+     }
+    ],
+    "change": {
+     "planted": "2026-03-16",
+     "found": "2026-03-14",
+     "within_a_week": true
+    },
+    "suggest": [
+     {
+      "id": "meetings_focus",
+      "status": "too few days"
+     },
+     {
+      "id": "late_night_next_start",
+      "status": "not clear on the earlier weeks"
+     },
+     {
+      "id": "late_night_next_focus",
+      "status": "not clear on the earlier weeks"
+     }
+    ],
+    "injected": [
+     {
+      "id": "meetings_focus",
+      "status": "too few days",
+      "statement": "On weekdays with a meeting you had 22 min more time in focus blocks than on weekdays without one (22 min a day on average, against 0 min; 64 and 6 days)."
+     },
+     {
+      "id": "late_night_next_start",
+      "status": "shown",
+      "statement": "On weekdays after activity past 23:00 you started 1 h 29 min later than on other weekdays (first activity at 09:34 on average, against 08:05; 42 and 57 days)."
+     },
+     {
+      "id": "late_night_next_focus",
+      "status": "not clear on the earlier weeks",
+      "statement": "On weekdays after activity past 23:00 you had 11 min less time in focus blocks than on other weekdays (11 min a day on average, against 22 min; 18 and 51 days)."
+     }
+    ]
+   },
+   "export": {
+    "events_in_db": 8533,
+    "events_in_zip": 8533,
+    "days": 140,
+    "days_in_zip": 140,
+    "files": [
+     "README.txt",
+     "events.csv",
+     "sources.csv",
+     "days.csv",
+     "insights.json",
+     "report.json",
+     "forecast.json",
+     "suggest.json"
+    ],
+    "complete": true
+   }
+  },
+  {
+   "seed": 13,
+   "insights": {
+    "planted": [
+     {
+      "id": "weekly_peak",
+      "found": true,
+      "detail": "On Tuesdays 71% of commits are between 09:00 and 12:00, against 35% on other days.; On Thursdays 76% of commits are between 09:00 and 12:00, against 32% on other days."
+     },
+     {
+      "id": "trend_commits",
+      "found": false,
+      "detail": "Commits rose over 20 weeks: from about 12 to 20 a week, +53%. p=0.030, q=0.156"
+     },
+     {
+      "id": "late_night_shift",
+      "found": true,
+      "detail": "Last activity moved later from around 2026-03-16: 20:58 on average before, 00:13 (next day) after. p=0.001, q=0.009"
+     },
+     {
+      "id": "dip_week",
+      "found": true,
+      "detail": "Week of 2026-04-06: far fewer page visits than the weeks around it: 74 in the week, against a usual 378 (9.6 robust standard deviations).; Week of 2026-04-06: far less active time than the weeks around it: 4 h 59 min in the week, against a usual 19 h 53 min (7.3 robust standard deviations)."
+     },
+     {
+      "id": "anomaly_day",
+      "found": true,
+      "detail": "Friday 2026-02-20: far more page visits than usual: 409, against a usual 31 for Fridays nearby (31.9 robust standard deviations)."
+     },
+     {
+      "id": "meeting_heavy_wednesday",
+      "found": true,
+      "detail": "Wednesdays have more time in meetings: 2 h 41 min on average, against 36 min on other weekdays (4.4x). p=0.001, q=0.009"
+     }
+    ],
+    "known": [
+     {
+      "id": "vacation",
+      "found": true,
+      "detail": "2 of 2 days"
+     }
+    ],
+    "false_positives": [],
+    "others": [
+     "change:active_min",
+     "change:leisure_min",
+     "change:other_min",
+     "change:visits",
+     "weekday:active_min:Wed",
+     "weekday:active_min:weekend",
+     "weekday:commits:weekend",
+     "weekday:comms_min:Thu",
+     "weekday:comms_min:weekend",
+     "weekday:first_hour:weekend",
+     "weekday:focus_min:weekend",
+     "weekday:last_hour:weekend",
+     "weekday:leisure_min:weekend",
+     "weekday:meeting_min:weekend",
+     "weekday:other_min:weekend",
+     "weekday:sent:Thu",
+     "weekday:sent:weekend",
+     "weekday:visits:weekend",
+     "weekday:work_min:Thu",
+     "weekday:work_min:Wed",
+     "weekday:work_min:weekend",
+     "weekday:work_min:Fri",
+     "weekday:notes:weekend",
+     "weekday:meeting_min:Thu",
+     "weekday:other_min:Wed",
+     "weekday:active_min:Thu",
+     "hours:commits:Wed:12-15",
+     "hours:visits:Sat:15-18",
+     "hours:visits:Sun:15-18",
+     "hours:commits:Mon:15-18",
+     "week:leisure_min:2026-04-06",
+     "week:work_min:2026-04-06",
+     "week:other_min:2026-04-06",
+     "day:active_min:2026-02-20",
+     "day:commits:2026-05-23"
+    ],
+    "found": 45,
+    "tests": 255,
+    "shuffled_findings": [
+     0,
+     0
+    ]
+   },
+   "forecast": {
+    "seed": 13,
+    "main": [
+     {
+      "metric": "active_min",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.3459,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.3438,
+      "coverage": 0.9048,
+      "candidate_mae": 27.6459,
+      "baseline_mae": 42.2627
+     },
+     {
+      "metric": "work_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.2701,
+      "wins": 3,
+      "weeks": 6,
+      "sign_p": 0.2812,
+      "coverage": 0.881,
+      "candidate_mae": 18.0552,
+      "baseline_mae": 24.7377
+     },
+     {
+      "metric": "meeting_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.3373,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.0938,
+      "coverage": 0.9286,
+      "candidate_mae": 19.6429,
+      "baseline_mae": 29.6429
+     },
+     {
+      "metric": "focus_min",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.2598,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.125,
+      "coverage": 0.9286,
+      "candidate_mae": 20.6751,
+      "baseline_mae": 27.9306
+     },
+     {
+      "metric": "commits",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.2463,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.375,
+      "coverage": 0.881,
+      "candidate_mae": 1.2024,
+      "baseline_mae": 1.5952
+     },
+     {
+      "metric": "visits",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.4521,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.2188,
+      "coverage": 0.9524,
+      "candidate_mae": 7.3571,
+      "baseline_mae": 13.4286
+     },
+     {
+      "metric": "sent",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.1421,
+      "wins": 3,
+      "weeks": 6,
+      "sign_p": 0.5625,
+      "coverage": 0.6429,
+      "candidate_mae": 2.3899,
+      "baseline_mae": 2.7857
+     },
+     {
+      "metric": "first_hour",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.1574,
+      "wins": 3,
+      "weeks": 6,
+      "sign_p": 0.625,
+      "coverage": 0.8333,
+      "candidate_mae": 0.5563,
+      "baseline_mae": 0.6602
+     },
+     {
+      "metric": "last_hour",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.2923,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.3125,
+      "coverage": 0.8333,
+      "candidate_mae": 0.6494,
+      "baseline_mae": 0.9176
+     }
+    ],
+    "null": [
+     {
+      "metric": "reply_min",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.1215,
+      "coverage": 0.7143
+     },
+     {
+      "metric": "note_words",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.0797,
+      "coverage": 0.85
+     }
+    ],
+    "change": {
+     "planted": "2026-03-16",
+     "found": "2026-03-16",
+     "within_a_week": true
+    },
+    "suggest": [
+     {
+      "id": "meetings_focus",
+      "status": "too few days"
+     },
+     {
+      "id": "late_night_next_start",
+      "status": "not clear on the earlier weeks"
+     },
+     {
+      "id": "late_night_next_focus",
+      "status": "not clear on the earlier weeks"
+     }
+    ],
+    "injected": [
+     {
+      "id": "meetings_focus",
+      "status": "too few days",
+      "statement": "On weekdays with a meeting you had 25 min more time in focus blocks than on weekdays without one (25 min a day on average, against 0 min; 64 and 6 days)."
+     },
+     {
+      "id": "late_night_next_start",
+      "status": "shown",
+      "statement": "On weekdays after activity past 23:00 you started 1 h 26 min later than on other weekdays (first activity at 09:29 on average, against 08:03; 43 and 56 days)."
+     },
+     {
+      "id": "late_night_next_focus",
+      "status": "not clear on the earlier weeks",
+      "statement": "On weekdays after activity past 23:00 you had 14 min less time in focus blocks than on other weekdays (13 min a day on average, against 27 min; 19 and 50 days)."
+     }
+    ]
+   },
+   "export": {
+    "events_in_db": 8261,
+    "events_in_zip": 8261,
+    "days": 140,
+    "days_in_zip": 140,
+    "files": [
+     "README.txt",
+     "events.csv",
+     "sources.csv",
+     "days.csv",
+     "insights.json",
+     "report.json",
+     "forecast.json",
+     "suggest.json"
+    ],
+    "complete": true
+   }
+  },
+  {
+   "seed": 14,
+   "insights": {
+    "planted": [
+     {
+      "id": "weekly_peak",
+      "found": true,
+      "detail": "On Tuesdays 69% of commits are between 09:00 and 12:00, against 33% on other days.; On Thursdays 70% of commits are between 09:00 and 12:00, against 29% on other days."
+     },
+     {
+      "id": "trend_commits",
+      "found": false,
+      "detail": "Commits rose over 20 weeks: from about 12 to 21 a week, +55%. p=0.055, q=0.219"
+     },
+     {
+      "id": "late_night_shift",
+      "found": true,
+      "detail": "Last activity moved later from around 2026-03-15: 20:28 on average before, 00:01 (next day) after. p=0.001, q=0.009"
+     },
+     {
+      "id": "dip_week",
+      "found": true,
+      "detail": "Week of 2026-04-06: far fewer page visits than the weeks around it: 62 in the week, against a usual 374 (11.5 robust standard deviations).; Week of 2026-04-06: far less active time than the weeks around it: 4 h 20 min in the week, against a usual 20 h 35 min (5.4 robust standard deviations)."
+     },
+     {
+      "id": "anomaly_day",
+      "found": true,
+      "detail": "Friday 2026-02-20: far more page visits than usual: 392, against a usual 32 for Fridays nearby (48.6 robust standard deviations)."
+     },
+     {
+      "id": "meeting_heavy_wednesday",
+      "found": true,
+      "detail": "Wednesdays have more time in meetings: 2 h 56 min on average, against 30 min on other weekdays (5.8x). p=0.001, q=0.009"
+     }
+    ],
+    "known": [
+     {
+      "id": "vacation",
+      "found": true,
+      "detail": "2 of 2 days"
+     }
+    ],
+    "false_positives": [
+     "weekday:reply_min:Thu"
+    ],
+    "others": [
+     "trend:active_min",
+     "change:active_min",
+     "change:leisure_min",
+     "change:visits",
+     "change:work_min",
+     "weekday:active_min:Wed",
+     "weekday:active_min:weekend",
+     "weekday:commits:weekend",
+     "weekday:comms_min:weekend",
+     "weekday:first_hour:weekend",
+     "weekday:focus_min:weekend",
+     "weekday:last_hour:weekend",
+     "weekday:leisure_min:weekend",
+     "weekday:meeting_min:weekend",
+     "weekday:other_min:Wed",
+     "weekday:other_min:weekend",
+     "weekday:sent:weekend",
+     "weekday:visits:weekend",
+     "weekday:work_min:Fri",
+     "weekday:work_min:Thu",
+     "weekday:work_min:Wed",
+     "weekday:work_min:weekend",
+     "weekday:comms_min:Tue",
+     "weekday:focus_min:Thu",
+     "weekday:focus_min:Wed",
+     "weekday:sent:Fri",
+     "weekday:sent:Tue",
+     "weekday:active_min:Thu",
+     "weekday:commits:Thu",
+     "weekday:comms_min:Fri",
+     "weekday:meeting_min:Fri",
+     "weekday:focus_min:Fri",
+     "weekday:other_min:Tue",
+     "hours:visits:Sun:12-15",
+     "hours:commits:Fri:12-15",
+     "week:leisure_min:2026-04-06",
+     "week:other_min:2026-04-06",
+     "week:work_min:2026-04-06",
+     "day:active_min:2026-02-20",
+     "day:commits:2026-03-07"
+    ],
+    "found": 50,
+    "tests": 255,
+    "shuffled_findings": [
+     0,
+     0
+    ]
+   },
+   "forecast": {
+    "seed": 14,
+    "main": [
+     {
+      "metric": "active_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.4907,
+      "wins": 3,
+      "weeks": 6,
+      "sign_p": 0.7188,
+      "coverage": 0.9286,
+      "candidate_mae": 19.8885,
+      "baseline_mae": 39.0476
+     },
+     {
+      "metric": "work_min",
+      "kept": false,
+      "chosen": "weekday_mean_since_change",
+      "gain": -0.0265,
+      "wins": 2,
+      "weeks": 6,
+      "sign_p": 0.1562,
+      "coverage": 0.8095,
+      "candidate_mae": 24.9383,
+      "baseline_mae": 24.2944
+     },
+     {
+      "metric": "meeting_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.3507,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.2188,
+      "coverage": 0.9286,
+      "candidate_mae": 15.5357,
+      "baseline_mae": 23.9286
+     },
+     {
+      "metric": "focus_min",
+      "kept": false,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.0446,
+      "wins": 2,
+      "weeks": 6,
+      "sign_p": 0.5312,
+      "coverage": 0.619,
+      "candidate_mae": 33.342,
+      "baseline_mae": 34.8992
+     },
+     {
+      "metric": "commits",
+      "kept": false,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.0426,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.75,
+      "coverage": 0.9048,
+      "candidate_mae": 1.3677,
+      "baseline_mae": 1.4286
+     },
+     {
+      "metric": "visits",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.548,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.1875,
+      "coverage": 0.9524,
+      "candidate_mae": 6.0595,
+      "baseline_mae": 13.4048
+     },
+     {
+      "metric": "sent",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.4527,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.0625,
+      "coverage": 0.9762,
+      "candidate_mae": 1.3162,
+      "baseline_mae": 2.4048
+     },
+     {
+      "metric": "first_hour",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.3325,
+      "wins": 3,
+      "weeks": 6,
+      "sign_p": 0.25,
+      "coverage": 0.7381,
+      "candidate_mae": 0.5696,
+      "baseline_mae": 0.8533
+     },
+     {
+      "metric": "last_hour",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.0869,
+      "wins": 3,
+      "weeks": 6,
+      "sign_p": 0.625,
+      "coverage": 0.881,
+      "candidate_mae": 0.8607,
+      "baseline_mae": 0.9427
+     }
+    ],
+    "null": [
+     {
+      "metric": "reply_min",
+      "kept": false,
+      "chosen": "weekday_mean_since_change",
+      "gain": -0.0623,
+      "coverage": 0.2857
+     },
+     {
+      "metric": "note_words",
+      "kept": false,
+      "chosen": "weekday_median_4w",
+      "gain": -0.2559,
+      "coverage": 0.8148
+     }
+    ],
+    "change": {
+     "planted": "2026-03-16",
+     "found": "2026-03-15",
+     "within_a_week": true
+    },
+    "suggest": [
+     {
+      "id": "meetings_focus",
+      "status": "too few days"
+     },
+     {
+      "id": "late_night_next_start",
+      "status": "not clear on the earlier weeks"
+     },
+     {
+      "id": "late_night_next_focus",
+      "status": "not clear on the earlier weeks"
+     }
+    ],
+    "injected": [
+     {
+      "id": "meetings_focus",
+      "status": "too few days",
+      "statement": "On weekdays with a meeting you had 29 min more time in focus blocks than on weekdays without one (29 min a day on average, against 0 min; 64 and 6 days)."
+     },
+     {
+      "id": "late_night_next_start",
+      "status": "shown",
+      "statement": "On weekdays after activity past 23:00 you started 1 h 30 min later than on other weekdays (first activity at 09:28 on average, against 07:58; 43 and 56 days)."
+     },
+     {
+      "id": "late_night_next_focus",
+      "status": "not clear on the earlier weeks",
+      "statement": "On weekdays after activity past 23:00 you had 12 min less time in focus blocks than on other weekdays (17 min a day on average, against 29 min; 19 and 50 days)."
+     }
+    ]
+   },
+   "export": {
+    "events_in_db": 8527,
+    "events_in_zip": 8527,
+    "days": 140,
+    "days_in_zip": 140,
+    "files": [
+     "README.txt",
+     "events.csv",
+     "sources.csv",
+     "days.csv",
+     "insights.json",
+     "report.json",
+     "forecast.json",
+     "suggest.json"
+    ],
+    "complete": true
+   }
+  },
+  {
+   "seed": 15,
+   "insights": {
+    "planted": [
+     {
+      "id": "weekly_peak",
+      "found": true,
+      "detail": "On Tuesdays 66% of commits are between 09:00 and 12:00, against 33% on other days.; On Thursdays 68% of commits are between 09:00 and 12:00, against 35% on other days."
+     },
+     {
+      "id": "trend_commits",
+      "found": false,
+      "detail": "Commits rose over 20 weeks: from about 7.9 to 20 a week, +87%. p=0.042, q=0.195"
+     },
+     {
+      "id": "late_night_shift",
+      "found": true,
+      "detail": "Last activity moved later from around 2026-03-15: 20:49 on average before, 23:56 after. p=0.001, q=0.011"
+     },
+     {
+      "id": "dip_week",
+      "found": true,
+      "detail": "Week of 2026-04-06: far fewer page visits than the weeks around it: 71 in the week, against a usual 382 (11.2 robust standard deviations).; Week of 2026-04-06: far less active time than the weeks around it: 4 h 23 min in the week, against a usual 21 h 15 min (10.6 robust standard deviations)."
+     },
+     {
+      "id": "anomaly_day",
+      "found": true,
+      "detail": "Friday 2026-02-20: far more page visits than usual: 438, against a usual 28 for Fridays nearby (46.1 robust standard deviations)."
+     },
+     {
+      "id": "meeting_heavy_wednesday",
+      "found": true,
+      "detail": "Wednesdays have more time in meetings: 2 h 51 min on average, against 25 min on other weekdays (6.9x). p=0.001, q=0.011"
+     }
+    ],
+    "known": [
+     {
+      "id": "vacation",
+      "found": true,
+      "detail": "2 of 2 days"
+     }
+    ],
+    "false_positives": [],
+    "others": [
+     "trend:other_min",
+     "change:active_min",
+     "change:leisure_min",
+     "change:other_min",
+     "change:visits",
+     "change:commits",
+     "weekday:active_min:Wed",
+     "weekday:active_min:weekend",
+     "weekday:commits:weekend",
+     "weekday:comms_min:weekend",
+     "weekday:first_hour:weekend",
+     "weekday:focus_min:weekend",
+     "weekday:last_hour:weekend",
+     "weekday:leisure_min:weekend",
+     "weekday:meeting_min:weekend",
+     "weekday:notes:weekend",
+     "weekday:other_min:weekend",
+     "weekday:sent:weekend",
+     "weekday:visits:weekend",
+     "weekday:work_min:Thu",
+     "weekday:work_min:Tue",
+     "weekday:work_min:Wed",
+     "weekday:work_min:weekend",
+     "weekday:focus_min:Fri",
+     "weekday:focus_min:Thu",
+     "weekday:work_min:Fri",
+     "weekday:other_min:Thu",
+     "weekday:sent:Fri",
+     "hours:visits:Sun:12-15",
+     "hours:visits:Sat:15-18",
+     "hours:visits:Sun:15-18",
+     "week:leisure_min:2026-04-06",
+     "week:work_min:2026-04-06",
+     "week:meeting_min:2026-04-06",
+     "week:sent:2026-04-06",
+     "week:comms_min:2026-04-06",
+     "week:other_min:2026-04-06",
+     "week:commits:2026-04-06",
+     "day:active_min:2026-02-20",
+     "day:commits:2026-04-05",
+     "day:commits:2026-04-30"
+    ],
+    "found": 52,
+    "tests": 255,
+    "shuffled_findings": [
+     0,
+     0
+    ]
+   },
+   "forecast": {
+    "seed": 15,
+    "main": [
+     {
+      "metric": "active_min",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.3415,
+      "wins": 3,
+      "weeks": 6,
+      "sign_p": 0.625,
+      "coverage": 0.9048,
+      "candidate_mae": 27.0586,
+      "baseline_mae": 41.0933
+     },
+     {
+      "metric": "work_min",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.475,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.0938,
+      "coverage": 0.8095,
+      "candidate_mae": 12.4988,
+      "baseline_mae": 23.806
+     },
+     {
+      "metric": "meeting_min",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.5325,
+      "wins": 6,
+      "weeks": 6,
+      "sign_p": 0.0312,
+      "coverage": 0.881,
+      "candidate_mae": 12.8571,
+      "baseline_mae": 27.5
+     },
+     {
+      "metric": "focus_min",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.2714,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.125,
+      "coverage": 0.881,
+      "candidate_mae": 23.6552,
+      "baseline_mae": 32.4659
+     },
+     {
+      "metric": "commits",
+      "kept": false,
+      "chosen": "weekday_median_4w",
+      "gain": 0.0,
+      "wins": 2,
+      "weeks": 6,
+      "sign_p": 0.2812,
+      "coverage": 0.6429,
+      "candidate_mae": 1.7619,
+      "baseline_mae": 1.7619
+     },
+     {
+      "metric": "visits",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.5962,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.125,
+      "coverage": 0.9762,
+      "candidate_mae": 4.5476,
+      "baseline_mae": 11.2619
+     },
+     {
+      "metric": "sent",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.3699,
+      "wins": 5,
+      "weeks": 6,
+      "sign_p": 0.0938,
+      "coverage": 0.8333,
+      "candidate_mae": 1.6201,
+      "baseline_mae": 2.5714
+     },
+     {
+      "metric": "first_hour",
+      "kept": true,
+      "chosen": "weekday_median_4w",
+      "gain": 0.173,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.4688,
+      "coverage": 0.7143,
+      "candidate_mae": 0.7235,
+      "baseline_mae": 0.8748
+     },
+     {
+      "metric": "last_hour",
+      "kept": true,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.2899,
+      "wins": 4,
+      "weeks": 6,
+      "sign_p": 0.2188,
+      "coverage": 0.9048,
+      "candidate_mae": 0.5951,
+      "baseline_mae": 0.8381
+     }
+    ],
+    "null": [
+     {
+      "metric": "reply_min",
+      "kept": false,
+      "chosen": "weekday_median_4w",
+      "gain": -0.1,
+      "coverage": 0.8519
+     },
+     {
+      "metric": "note_words",
+      "kept": false,
+      "chosen": "weekday_mean_since_change",
+      "gain": 0.0281,
+      "coverage": 0.6087
+     }
+    ],
+    "change": {
+     "planted": "2026-03-16",
+     "found": "2026-03-15",
+     "within_a_week": true
+    },
+    "suggest": [
+     {
+      "id": "meetings_focus",
+      "status": "too few days"
+     },
+     {
+      "id": "late_night_next_start",
+      "status": "not clear on the earlier weeks"
+     },
+     {
+      "id": "late_night_next_focus",
+      "status": "not clear on the earlier weeks"
+     }
+    ],
+    "injected": [
+     {
+      "id": "meetings_focus",
+      "status": "too few days",
+      "statement": "On weekdays with a meeting you had 35 min more time in focus blocks than on weekdays without one (35 min a day on average, against 0 min; 64 and 6 days)."
+     },
+     {
+      "id": "late_night_next_start",
+      "status": "shown",
+      "statement": "On weekdays after activity past 23:00 you started 1 h 21 min later than on other weekdays (first activity at 09:24 on average, against 08:03; 44 and 55 days)."
+     },
+     {
+      "id": "late_night_next_focus",
+      "status": "did not hold on the later weeks",
+      "statement": "On weekdays after activity past 23:00 you had 25 min less time in focus blocks than on other weekdays (14 min a day on average, against 39 min; 20 and 49 days)."
+     }
+    ]
+   },
+   "export": {
+    "events_in_db": 8338,
+    "events_in_zip": 8338,
+    "days": 140,
+    "days_in_zip": 140,
+    "files": [
+     "README.txt",
+     "events.csv",
+     "sources.csv",
+     "days.csv",
+     "insights.json",
+     "report.json",
+     "forecast.json",
+     "suggest.json"
+    ],
+    "complete": true
+   }
+  }
+ ]
+}

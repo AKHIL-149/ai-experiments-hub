@@ -210,13 +210,13 @@ wrote any of it. This file holds your activity, was written readable by you only
 """
 
 
-def write(path: Path, text: str) -> None:
-    """Write owner-only (0600), also when the file already existed with wider permissions."""
+def write(path: Path, text: str | bytes) -> None:
+    """Write owner-only (0600), also when the file already existed with wider permissions. Text is written as UTF-8."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with (os.fdopen(fd, "wb") if isinstance(text, bytes) else os.fdopen(fd, "w", encoding="utf-8")) as fh:
             fd = None
             fh.write(text)
     finally:

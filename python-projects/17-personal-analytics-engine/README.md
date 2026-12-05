@@ -3,7 +3,7 @@
 Reads your own digital traces (browser history, git commits, calendar, notes, email) from exports and folders on your own
 computer, and turns them into time-use insights, trends and answers. Everything runs locally: no cloud upload, no account.
 
-**Status: steps 1 to 7 of 8 are built (the sources and a synthetic test person; the privacy tools; the time-use model; insights with evidence and significance tests; questions in plain words, turned into a query plan that code runs; a report with charts as one offline HTML file; forecasts and suggestions, each kept only if it beats a plain baseline on held-out weeks). There is no web app yet.**
+**Status: all 8 steps are built.** The sources and a synthetic test person; the privacy tools; the time-use model; insights with evidence and significance tests; questions in plain words, turned into a query plan that code runs; a report with charts as one offline HTML file; forecasts and suggestions, each kept only if it beats a plain baseline on held-out weeks; a local web app and an export of everything. A final evaluation on five people never used while building it is below.
 
 | Step | What | State |
 |---|---|---|
@@ -14,7 +14,7 @@ computer, and turns them into time-use insights, trends and answers. Everything 
 | 5 | Questions in plain words: a parser (keyword rules, or a local model) writes a query plan, code checks and runs it | done |
 | 6 | Reports: one period's numbers, charts and findings as a single offline HTML file (plotly), and as JSON | done |
 | 7 | Forecasts and suggestions, kept only if they beat a plain baseline on held-out weeks | done |
-| 8 | Web app (React + plotly.js), evaluation, final docs, export | not started |
+| 8 | Web app (React + plotly.js) on this computer only, export of everything, final evaluation on new people | done |
 
 ## Principles this is built on
 
@@ -54,6 +54,8 @@ python3 -m src.cli ask "Which weekday do I have the most meetings?"   # a questi
 python3 -m src.cli report                   # the last 28 days as one HTML file with charts (data/reports/, readable by you only)
 python3 -m src.cli forecast                 # the next 7 days, from methods kept only if they beat plain baselines
 python3 -m src.cli suggest                  # comparisons written in advance, shown only if they hold on later weeks
+python3 -m src.cli serve                    # the web app at http://127.0.0.1:8017 (this computer only, read-only)
+python3 -m src.cli export                   # everything as one zip of CSV and JSON (data/exports/, readable by you only)
 python3 -m pytest                            # add -m ollama for the two tests that need a running local model
 ```
 
@@ -370,6 +372,114 @@ tested on them: they have a meeting on nearly every weekday, and the 6 weekdays 
 which have no focus time at all. Before the held-out check, that would have read as "meetings come with *more* focus" (q ≤ 0.03 on
 three of the five people). The held-out weeks have no weekday without a meeting, so it is refused for having too few days.
 
+## The web app and the export (step 8)
+
+```bash
+python3 -m src.cli serve                     # http://127.0.0.1:8017; Ctrl+C stops it
+python3 -m src.cli serve --port 8018         # another port; --host takes only loopback addresses (127.0.0.1, ::1, localhost)
+python3 -m src.cli export                    # data/exports/export-<date>.zip, readable by you only
+python3 -m src.cli export --out mine.zip
+```
+
+The app has six screens, and the address after `#` names the screen, so the back button and bookmarks work:
+
+- **Overview:** a period (presets, a month, or any range of days) with its numbers against the same number of days before. It has
+  the four report charts, each with a table of the same numbers underneath, and the period's findings, each linking to its evidence.
+- **Insights:** every finding by kind, each opening on its method, p and q (or z), size and the rows it rests on.
+- **Ask:** a question in plain words, read by the keyword rules or by the local model. It shows the "understood as" line, the
+  plan, and the rows behind the answer.
+- **Forecast:** the keep rule in words, a table of every metric (kept or baseline, error against the better baseline on
+  held-out weeks, weeks won, how often the 80% range held), and per metric the last 4 weeks, the next 7 days with their range,
+  and every backtest week's errors.
+- **Suggestions:** what was shown and why each other comparison was not.
+- **Export:** the same zip as the command.
+
+Colours follow the system's light or dark setting, or a choice that is remembered. Both palettes are step 6's, checked for colour
+vision. Each trace carries its role, and the app paints it from the theme, so "meetings" keeps its colour whatever else is
+shown.
+
+**What keeps it private, in the order a request meets it:**
+
+- `serve` refuses any `--host` that is not a loopback address, because the app has your activity and no sign-in.
+- Requests addressed to any other name get 403, even on 127.0.0.1. That stops a web page elsewhere from pointing a name of its own
+  at your computer and reading the API through it (DNS rebinding).
+- Only GET and HEAD are allowed; anything else gets 405. Every route only reads. The data is read once at start and the database is
+  closed (an encrypted one sealed again) before the first request, so importing, forgetting and encrypting stay in the command
+  line. Restart `serve` to see a new import.
+- Every page carries a Content-Security-Policy: scripts, styles, images and connections only from this server, no framing, no
+  forms. API answers are sent with `Cache-Control: no-store`.
+- plotly.js is served from the Python package already installed (`/vendor/plotly.min.js`). The React app is built into `web/dist`,
+  which is committed, so running the app needs no Node and nothing is fetched from a CDN. A test checks that the built page names no
+  outside address and that only `web/src/api.js` calls `fetch`.
+
+The analyses are worked out on first use and kept for as long as the server runs. On the synthetic person (140 days, on this
+Mac), reading the data at start takes 0.7 s. The first Overview takes 0.8 s, because it runs the insights' 285 tests with 999
+shuffles each. The first Forecast takes 0.1 s and the export zip 0.1 s. After that answers take 10-50 ms.
+
+**The export** is one zip, documented by its own `README.txt`:
+
+| File | What |
+|---|---|
+| `events.csv` | every event as stored, with start and end in the local time they happened in |
+| `sources.csv` | what was imported and when (file paths are never stored) |
+| `days.csv` | the day table the insights read: minutes by kind, focus, counts, first and last activity |
+| `insights.json` | the findings that passed, each with its rows |
+| `report.json` | a report over all the data |
+| `forecast.json`, `suggest.json` | as `forecast --json` and `suggest --json` |
+
+Text a spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage return), such as a page title or
+a meeting name, gets an apostrophe in front, so opening `events.csv` cannot run anything. Every entry has the same date and is
+marked owner-only, so the same data gives the same bytes. From the command line the file is written 0600.
+
+**Working on the app** (only needed to change it; this downloads packages, about 100 MB in `web/node_modules`):
+
+```bash
+cd web
+npm install
+npm test                                     # 60 tests (Vitest, jsdom), with real API answers saved in web/tests/fixtures
+npm run dev                                  # http://127.0.0.1:5173 with hot reload, forwarding /api to `serve` on :8017
+npm run build                                # writes web/dist, which `serve` sends
+```
+
+## The final evaluation: five people never used while building
+
+The detectors, forecasts and suggestions were tuned while looking at seeds 7 and 1-4. Seeds 11-15 were generated only after
+every rule was fixed, and they run the checks written in steps 4 and 7, unchanged. `PYTHONPATH=. python3 eval/run_final_eval.py`
+writes `eval/results/final.json`; this table is its first run.
+
+| Check | Expected | Development (seeds 7, 1-4) | New (seeds 11-15) |
+|---|---|---|---|
+| Planted patterns found by the insights | 6 of 6 each | 25 of 30 | 25 of 30 |
+| Findings about the two no-structure streams | about none | 1 | 1 |
+| The two days off found | both | 8 of 10 days | 10 of 10 days |
+| Shuffled days: runs with any finding | none | 0 of 40 | 0 of 10 |
+| Forecast methods kept (9 metrics a person) | most | 44 of 45 | 41 of 45 |
+| Median error below the better baseline, when kept | | 35% | 33% |
+| Held-out days inside the 80% range | about 80% | median 83% (64-98%) | median 86% (62-98%) |
+| No-structure streams with a method kept | none | 0 of 10 | **3 of 10** |
+| Planted change found within a week | 5 of 5 | 5 of 5 | 5 of 5 |
+| Suggestions shown when nothing is planted | none | 0 of 15 | 0 of 15 |
+| Injected effects shown | 10 of 10 | 9 of 10 | **5 of 10** |
+| Export holds every event and every day | all | (tests) | 5 of 5 |
+
+The rules were not changed after seeing this, because a held-out set that is tuned on stops being held out. What the new people
+show:
+
+- **The commit trend is still the weak spot.** It was found once (seed 12, where commits rose from about 8 to 26 a week) and missed
+  four times (q = 0.16-0.76), as on the development people. The Tuesday and Thursday commit peak was found on 4 of 5; on seed 11
+  only Thursday's passed.
+- **The keep rule let chance through on no-structure streams 3 times in 10** (reply time on seeds 12 and 13, note length on seed
+  13; 0 of 10 before). All three were the "mean since a change" method, 8-18% below the baseline and better in 4-5 of 6 held-out
+  weeks, but with sign-flip p = 0.13-0.28. Six judging weeks are few: a 5% bar on six weeks is not strict enough to rule out luck,
+  and the printed weeks-won and p are the place to see that. Requiring p < 0.05 would not fix it, since six weeks can only reach
+  p = 0.03 by winning all six, and that would also drop most real gains.
+- **Four real metrics fell back to the baseline** (seed 14: work, focus, commits; seed 15: commits), at gains from -3% to +4%.
+  That is the rule doing its job.
+- **The injected start effect was shown 5 of 5 times; the injected focus effect 0 of 5.** Halving focus after a late night gave
+  differences of 11-25 minutes, but on only 18-21 late-night days in the earlier weeks, so p = 0.08-0.25 on four people. On the
+  fifth it passed earlier (q = 0.005) and then did not hold. After the planted late-night shift, nearly every weekday follows a late
+  night, so the later weeks had only 6 days to compare with. A real effect that size needs more weeks than this to be shown.
+
 ## What each source keeps and drops
 
 | Source | Read from | Kept | Dropped |
@@ -398,7 +508,7 @@ The same seed gives byte-identical files. A different seed gives a different per
 
 ## Verification
 
-- **1,216 tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5, 49 for step 6, 66 for step 7; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
+- **1,287 Python tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5, 49 for step 6, 66 for step 7, 71 for step 8; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`), and **60 tests of the React app** (`npm test` in `web/`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
   and import rules (repeatable, all-or-nothing), the command line, the synthetic person (reproducible; reads back to exactly the planned
   counts; every planted pattern is measurably in the imported data; the no-pattern streams measurably have none), and the privacy tools
   (network guard, operating-system sandbox run, forgetting, the encrypted file, permissions, the report).
@@ -488,6 +598,25 @@ The same seed gives byte-identical files. A different seed gives a different per
   comparisons; a later difference pointing the other way still counted as holding; and a median test whose four values had the
   same mean as their median. One survivor showed a line that could never matter (clipping a forecast at zero, when every model
   averages values that are never negative). It is removed.
+- **The web app and the export**: the server, through its test client. Requests addressed to this computer by any of its names
+  are answered and any other name gets 403. POST, PUT, DELETE and PATCH get 405, and every route is a GET. The headers on pages and
+  answers are checked, and each answer matches the command line on the same data (the same 81 commits in March, the same findings). Bad periods, questions, parsers and dates are refused with a reason. The model parser falls back to the rules
+  when nothing answers, and a model address on another computer is refused. With no data, every screen says to import first. The
+  answers are strict JSON. Asset paths cannot climb out of the built app's folder. `serve` refuses a non-loopback host before
+  listening, and hands uvicorn only the address it checked. The built page names no outside address, and only `web/src/api.js`
+  fetches. The export: values made plain for JSON, formula cells, local times, every event and day in the zip, owner-only entries,
+  the same data giving the same bytes, and the command writing 0600. The React app (Vitest, with API answers saved from the
+  synthetic person): the number formats, the theme repainting of charts, the forecast chart, the address of each screen, each
+  screen with real answers, errors in the server's own words, the colour setting kept, an old request that is cancelled not shown
+  as an error, and text from the data never becoming markup. In the desktop app's browser: every screen, light and dark, no console
+  errors, and no request but to this server. The export also ran under the no-network sandbox.
+- **Break-testing the web app and the export**: 84 deliberate bugs in the server, `serve`, the command, the export and the React
+  app (53 in Python, 31 in JavaScript). First round: 73 caught, 11 survived, all gaps in my tests, now covered and re-run caught.
+  `serve` itself was untested, so it could have listened on every address or trusted proxy headers unnoticed. A finding's page
+  worked only for reported findings and called every one "reported". The app could have used 99 shuffles where the command line
+  uses 999. The export's `extra` column was never read back. In the app, changing the period could flash "aborted" as an error and
+  blank the old numbers while the new ones loaded. A blank question submitted directly would have been sent, and charts were never
+  cleaned up.
 - **Real defects found by the new tests, now fixed**: a passphrase was silently cut at its first NUL character (so `pw` and `pw\0x` opened
   the same file; the passphrase is now hashed to plain text first); a failed `encrypt` had already switched the original database's journal
   mode, so "nothing was changed" was not true (it now reads a snapshot and leaves the original alone); and sealing an image taken from a
@@ -504,8 +633,14 @@ The same seed gives byte-identical files. A different seed gives a different per
 - **Notes have one time each** (the last edit); a note edited ten times is one event, so writing *activity* cannot be seen from notes yet.
 - **A source that shrinks keeps its old rows.** If Chrome trims its history, importing again does not delete what was already read.
 - **Chrome and notes use the time zone you set now**, not where you were on the day; email and git carry their own offsets, calendars their own zones.
-- **Not here yet:** the web app, and a model-worded explanation of an answer (planned for step 5, not built: every
-  answer sentence is a template filled by code).
+- **Not built:** a model-worded explanation of an answer (planned for step 5): every answer sentence is a template filled by
+  code.
+- **The web app trusts everything on this computer.** It has no sign-in, so while `serve` runs any program or other user account on
+  this computer can read the API. Other computers cannot. Close it when you are done. A zip downloaded through the browser gets
+  the browser's usual permissions; only `export` from the command line writes it owner-only. plotly.js needs `'unsafe-eval'` in
+  the Content-Security-Policy (it builds some functions at run time). The app was checked by eye in one browser (the desktop
+  app's built-in Chromium), light and dark, at about 1200 and 800 px wide, not on a phone. It shows the data as it was when
+  `serve` started.
 - **`ask` answers only what fits the plan's vocabulary.** It cannot answer two measures at once, ratios ("what share of my time is
   work"), hours of the day as a filter ("after 9 pm"), comparisons between sites or between weekdays, or anything about one
   meeting or one email. Those are refused or answered as the closest plan, and the "Understood as" line is how to tell which.
@@ -525,14 +660,16 @@ The same seed gives byte-identical files. A different seed gives a different per
   somewhat optimistic. The sizes that count as "big enough" (20%, 1 hour, twice the usual) are choices, not measurements. The weekly
   rhythm is assumed to stay the same across the whole span, except where a change is found.
 - **Forecasts are tested on one kind of person.** The five synthetic people share a generator, so they share a steady weekly
-  rhythm. The candidates beat the baselines on 44 of 45 metric-person pairs, but that says the rule works on this kind of data,
-  not that real weeks are this regular. The rule is what carries over: on a looser life it drops the methods that stop helping.
+  rhythm. The candidates beat the baselines on 44 of 45 metric-person pairs (41 of 45 on the five new people), but that says the
+  rule works on this kind of data, not that real weeks are this regular. On the new people it also kept a method on 3 of 10
+  streams with no structure at all: with six judging weeks, a gain can be luck. The rule is what carries over: on a looser life it drops the methods that stop helping.
   Holidays, a new job or a move are not modelled, beyond the change point. Forecasts are per day, 7 days ahead, and nothing
-  forecasts further. The 80% ranges are roughly calibrated at best (64-98% on held-out days).
+  forecasts further. The 80% ranges are roughly calibrated at best (62-98% on held-out days).
 - **Suggestions are three fixed questions**, not a search for whatever differs, because a search over many comparisons would find
   some by chance. A shown suggestion is an association in your own days: the late nights and the slow mornings may both come
   from something else. On the synthetic people none is shown and the meetings one cannot even be tested. The only evidence that
-  they can show something real is the injected control, which is also my own construction.
+  they can show something real is the injected control, which is also my own construction. On the new people it showed the
+  later start every time and the halved focus never: 20 weeks are too few for an effect that size.
 - **Only one change per measure.** The change test finds the single best split; a level that moved twice is reported as one change.
 - **A quiet Monday may not be unusual enough.** Mondays vary more on the synthetic person, so the first of the two days off is found on
   three of five seeds; the Tuesday always.
@@ -573,8 +710,13 @@ src/
   report/      build.py (a period's numbers); charts.py (the plotly figures and the two palettes); page.py (the offline HTML file)
   forecast/    models.py (two baselines, two candidates); backtest.py (the rolling weekly backtest, the keep rule, the ranges);
                suggest.py (the three comparisons and their held-out check)
-  cli.py       synth / import / sources / privacy / forget / encrypt / timeuse / classes / insights / ask / report / forecast / suggest
+  web/         app.py (the read-only API, the guard, the headers, the built app); serve.py (loopback only, through uvicorn)
+  export.py    the snapshot the app and the export read; the zip
+  cli.py       synth / import / sources / privacy / forget / encrypt / timeuse / classes / insights / ask / report / forecast /
+               suggest / serve / export
+web/           the React app: src/ (api.js is the only code that fetches; screens in components/), tests/ (Vitest, with saved
+               API answers), dist/ (the built app, committed)
 eval/          ask_dev.json, ask_test.json (the questions and accepted plans); run_ask_eval.py; run_forecast_eval.py;
-               results/ (the held-out runs)
-tests/         1,216 tests (+2 that need Ollama)
+               run_final_eval.py (seeds 11-15); results/ (the held-out runs)
+tests/         1,287 tests (+2 that need Ollama); the React app's 60 are in web/tests/
 ```

@@ -20,6 +20,10 @@ see where the time went, find patterns in it.
     python -m src.cli ask "Which weekday do I have the most meetings?"  a question in plain words
     python -m src.cli report                        the last 28 days as one HTML file with charts (offline; readable by you only)
     python -m src.cli report --period month:2026-03 --json march.json   another period, and its numbers as JSON
+    python -m src.cli forecast                      the next 7 days, from methods kept only if they beat plain baselines
+    python -m src.cli suggest                       comparisons written in advance, shown only if they hold on later weeks
+    python -m src.cli serve                         the web app at http://127.0.0.1:8017 (this computer only, read-only)
+    python -m src.cli export                        everything as one zip of CSV and JSON
     PA_PASSPHRASE=... python -m src.cli --passphrase-env PA_PASSPHRASE encrypt     seal the database under a passphrase
     PA_PASSPHRASE=... python -m src.cli --passphrase-env PA_PASSPHRASE sources     every command then needs the passphrase
 
@@ -136,6 +140,11 @@ def build_parser() -> argparse.ArgumentParser:
     sg.add_argument("--perms", type=int, default=999, help="shuffles per test (default: %(default)s)")
     sg.add_argument("--seed", type=int, default=0, help="seed for the shuffles (default: %(default)s)")
     sg.add_argument("--json", metavar="FILE", help="also write every comparison and its numbers as JSON")
+    sv = sub.add_parser("serve", help="the web app, on this computer only (read-only: open http://127.0.0.1:8017)")
+    sv.add_argument("--host", default="127.0.0.1", help="a loopback address only (default: %(default)s)")
+    sv.add_argument("--port", type=int, default=8017, help="(default: %(default)s)")
+    ex = sub.add_parser("export", help="everything as one zip of CSV and JSON files (readable by you only)")
+    ex.add_argument("--out", metavar="FILE", help="where to write the zip (default: exports/export-DATE.zip in the data folder)")
     return p
 
 
@@ -713,6 +722,37 @@ def _suggest(conn, args) -> int:
     return 0
 
 
+def _snapshot(conn, args):
+    from src.export import Snapshot
+    return Snapshot.read(conn, _load_classes(args))
+
+
+def _export(conn, args) -> int:
+    from datetime import date
+
+    from src.export import bundle
+    from src.report.page import write
+    snap = _snapshot(conn, args)
+    out = Path(args.out) if args.out else get_settings().data_dir / "exports" / f"export-{date.today()}.zip"
+    data = bundle(snap)
+    write(out, data)
+    print(f"wrote {out} ({len(data):,} bytes; {len(snap.events):,} events, {snap.data.n_days} days; readable by you only)")
+    return 0
+
+
+def _serve(snap, args) -> int:
+    from src.web.serve import ServeError, check_host, serve
+    try:
+        host = check_host(args.host)
+    except ServeError as e:
+        raise CliError(str(e)) from e
+    if not 0 < args.port < 65536:
+        raise CliError("--port must be between 1 and 65535")
+    print(f"serving {snap.data.n_days} days of data at http://{host}:{args.port}  (this computer only; read-only; Ctrl+C stops it)")
+    serve(snap, host, args.port)
+    return 0
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -745,7 +785,13 @@ def main(argv=None) -> int:
                     return _forecast(conn, args)
                 if args.cmd == "suggest":
                     return _suggest(conn, args)
-                return _import(conn, args)
+                if args.cmd == "export":
+                    return _export(conn, args)
+                if args.cmd == "serve":
+                    snap = _snapshot(conn, args)
+                else:
+                    return _import(conn, args)
+            return _serve(snap, args)           # the database is closed (and an encrypted one sealed) before serving
     except (ConnectorError, VaultError, CliError, NetworkBlocked, ClassRulesError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

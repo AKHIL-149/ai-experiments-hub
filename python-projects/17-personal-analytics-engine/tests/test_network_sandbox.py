@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -59,6 +60,8 @@ def test_the_whole_tool_works_with_the_network_denied(sandbox_works, tmp_path):
     assert "wrote" in reported and (tmp_path / "r.html").stat().st_size > 1_000_000
     assert "the first 4 weeks chose a method, the last 4 judged it" in sandboxed(*cli, "forecast").stdout
     assert "comparisons, written before looking at any data" in sandboxed(*cli, "suggest", "--perms", "99").stdout
+    exported = sandboxed(*cli, "export", "--out", str(tmp_path / "e.zip")).stdout
+    assert "wrote" in exported and zipfile.ZipFile(tmp_path / "e.zip").testzip() is None
     sandboxed(*cli, "forget", "1", "--yes")
     env = {"PA_TEST_PASS": "correct horse battery staple"}
     sandboxed(*cli, "--passphrase-env", "PA_TEST_PASS", "encrypt", env=env)
