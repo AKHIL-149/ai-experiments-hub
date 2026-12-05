@@ -40,7 +40,7 @@ def test_control_the_sandbox_really_denies_the_network(sandbox_works):
 def test_the_whole_tool_works_with_the_network_denied(sandbox_works, tmp_path):
     cli = [sys.executable, "-m", "src.cli", "--db", str(tmp_path / "a.db"), "--tz", "Europe/Berlin"]
     out = tmp_path / "persona"
-    sandboxed(sys.executable, "-m", "src.cli", "synth", str(out), "--days", "56")
+    sandboxed(sys.executable, "-m", "src.cli", "synth", str(out), "--days", "84")     # 12 weeks: the least a forecast is checked on
     sandboxed(*cli, "import", "chrome", str(out / "chrome" / "History"))
     sandboxed(*cli, "import", "git", str(out / "repo"), "--author", "maya@example.org")
     sandboxed(*cli, "import", "ics", str(out / "calendar.ics"))
@@ -57,6 +57,8 @@ def test_the_whole_tool_works_with_the_network_denied(sandbox_works, tmp_path):
     assert "the model could not be used" in asked and "Understood as: Total commits" in asked    # even localhost is denied here
     reported = sandboxed(*cli, "report", "--perms", "99", "--out", str(tmp_path / "r.html"), "--json", str(tmp_path / "r.json")).stdout
     assert "wrote" in reported and (tmp_path / "r.html").stat().st_size > 1_000_000
+    assert "the first 4 weeks chose a method, the last 4 judged it" in sandboxed(*cli, "forecast").stdout
+    assert "comparisons, written before looking at any data" in sandboxed(*cli, "suggest", "--perms", "99").stdout
     sandboxed(*cli, "forget", "1", "--yes")
     env = {"PA_TEST_PASS": "correct horse battery staple"}
     sandboxed(*cli, "--passphrase-env", "PA_TEST_PASS", "encrypt", env=env)

@@ -125,6 +125,17 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--today", metavar="YYYY-MM-DD", help="the day periods count back from (default: today, or the last day of data)")
     rep.add_argument("--no-insights", action="store_true", help="leave out the findings (faster: no significance tests)")
     rep.add_argument("--perms", type=int, default=999, help="shuffles per test for the findings (default: %(default)s)")
+    fc = sub.add_parser("forecast", help="the next 7 days, from a method kept only if it beat plain baselines on held-out weeks")
+    fc.add_argument("--metric", action="append", metavar="NAME",
+                    help="forecast only this metric (repeat for several): active_min, work_min, meeting_min, focus_min, commits, "
+                         "visits, sent, first_hour, last_hour (default: all)")
+    fc.add_argument("--detail", action="store_true", help="also print each day's 80%% range and every backtest week's errors")
+    fc.add_argument("--json", metavar="FILE", help="also write every number (forecasts, ranges, backtest errors) as JSON")
+    sg = sub.add_parser("suggest", help="comparisons written in advance, shown only if they hold on later weeks they were not found on")
+    sg.add_argument("--evidence", metavar="ID", help="print the days behind one comparison")
+    sg.add_argument("--perms", type=int, default=999, help="shuffles per test (default: %(default)s)")
+    sg.add_argument("--seed", type=int, default=0, help="seed for the shuffles (default: %(default)s)")
+    sg.add_argument("--json", metavar="FILE", help="also write every comparison and its numbers as JSON")
     return p
 
 
@@ -580,6 +591,128 @@ def _report(conn, args) -> int:
     return 0
 
 
+def _short(value: float, unit: str) -> str:
+    """A forecast number in a narrow column: 2h10, 45m, 09:30, 3.5."""
+    if value != value:
+        return "-"
+    if unit == "min":
+        m = int(round(value))
+        return f"{m // 60}h{m % 60:02d}" if m >= 60 else f"{m}m"
+    if unit == "clock":
+        total = int(round(value * 60)) % 1440
+        return f"{total // 60:02d}:{total % 60:02d}"
+    return f"{value:.1f}"
+
+
+def _forecast(conn, args) -> int:
+    import json
+    from datetime import date, timedelta
+
+    from src.forecast.backtest import HORIZON, MIN_GAIN, ForecastError, as_json, model_label, run
+    from src.insights.detect import fmt
+    from src.insights.metrics import DEFAULT_PARAMS, WEEKDAY_NAMES, build
+    from src.report.page import write
+    data = build(conn, DEFAULT_PARAMS, _load_classes(args))
+    try:
+        b = run(data, args.metric)
+    except ForecastError as e:
+        raise CliError(str(e)) from e
+    end = b.start + timedelta(days=HORIZON - 1)
+    print(f"Forecast for {b.start} to {end}, the {HORIZON} days after your data ends"
+          + (f" (your data ends on {b.last}, before today)" if b.last < date.today() - timedelta(days=1) else "") + ".")
+    print(f"Each method forecast {len(b.origins)} past weeks from the days before them: the first {b.n_validation} weeks chose "
+          f"a method, the last {b.n_heldout} judged it. A method is kept only if its error on those {b.n_heldout} weeks is at least "
+          f"{MIN_GAIN:.0%} below the better plain baseline's (the same weekday last week, or the mean of the last 28 days).\n")
+    width = max(len(r.label) for r in b.results)
+    for r in b.results:
+        cand, base = r.heldout_mae[r.chosen], r.baseline_heldout
+        unit = "min" if r.unit == "clock" else r.unit                     # a clock error is a number of hours
+        err = (lambda x: fmt(x * 60, "min")) if r.unit == "clock" else (lambda x: fmt(x, unit))
+        if r.kept:
+            head = f"kept: {model_label(r.chosen)}"
+            why = (f"off by {err(cand)} a day against {err(base)}, {r.gain:.0%} less; better in {r.wins} of {r.weeks_compared} "
+                   f"held-out weeks")
+        else:
+            head = f"baseline: {model_label(r.fallback)}"
+            gain = "no better" if r.gain is None or r.gain <= 0 else f"only {r.gain:.0%} better"
+            why = f"the best other method ({model_label(r.chosen)}) was {gain} on the held-out weeks ({err(cand)} against {err(base)})"
+        cover = f"; the 80% range held {r.coverage:.0%} of held-out days" if r.coverage is not None else ""
+        print(f"  {r.label:<{width}}  {head}")
+        print(f"  {'':<{width}}  {why}{cover}")
+        if r.used == "weekday_mean_since_change" and r.change_day:
+            print(f"  {'':<{width}}  the level changed around {r.change_day}, so only the days since then are used")
+    days = b.results[0].forecast
+    print("\n  " + " " * width + "".join(f"{WEEKDAY_NAMES[w][:3]} {d.day:>2}".rjust(9) for d, w in zip(days["date"], days["weekday"])))
+    for r in b.results:
+        print(f"  {r.label:<{width}}" + "".join(_short(v, r.unit).rjust(9) for v in r.forecast["value"]))
+    if args.detail:
+        for r in b.results:
+            print(f"\n{r.label}: each day's forecast and 80% range")
+            for _, f in r.forecast.iterrows():
+                print(f"  {WEEKDAY_NAMES[f['weekday']][:3]} {f['date']}  {fmt(f['value'], r.unit):>14}   "
+                      f"{fmt(f['low'], r.unit)} to {fmt(f['high'], r.unit)}")
+            print(f"  backtest: error a day per week ({'hours' if r.unit == 'clock' else r.unit})")
+            w = r.weekly.copy()
+            w.columns = ["week of", "split", "same weekday", "28-day mean", "weekday median", "since change"]
+            print("  " + w.to_string(index=False, float_format=lambda x: f"{x:.2f}").replace("\n", "\n  "))
+    if args.json:
+        write(Path(args.json), json.dumps(as_json(b), indent=1) + "\n")
+        print(f"\nwrote {args.json} (readable by you only)")
+    return 0
+
+
+def _suggest(conn, args) -> int:
+    import json
+
+    from src.forecast.backtest import ForecastError
+    from src.forecast.suggest import ASSOCIATION, MIN_GROUP, as_json, suggest
+    from src.insights.metrics import DEFAULT_PARAMS, build
+    from src.report.page import write
+    if args.perms < 99:
+        raise CliError("--perms must be at least 99")
+    data = build(conn, DEFAULT_PARAMS, _load_classes(args))
+    try:
+        cut, items = suggest(data, n_perm=args.perms, seed=args.seed)
+    except ForecastError as e:
+        raise CliError(str(e)) from e
+    if args.evidence:
+        item = next((s for s in items if s.id == args.evidence), None)
+        if item is None:
+            raise CliError(f"no comparison {args.evidence!r}: choose from {', '.join(s.id for s in items)}")
+        print(f"{item.id}: {item.question}  ({item.status})")
+        print(item.evidence.to_string(index=False, float_format=lambda x: f"{x:.2f}"))
+        return 0
+    print(f"{len(items)} comparisons, written before looking at any data. Each is tested on the days before {cut} and shown only "
+          f"if it is clear there, big enough to matter, and holds again (the same way, at least half as large) from {cut} on.\n")
+    shown = [s for s in items if s.shown]
+    for s in shown:
+        print(f"  {s.statement}")
+        print(f"    {s.advice}" if s.advice else "    (no suggestion: the difference goes the other way from the one advice could act on)")
+    if shown:
+        print(f"  {ASSOCIATION}\n")
+    else:
+        print("  Nothing to suggest: no comparison passed.\n")
+    rest = [s for s in items if not s.shown]
+    if rest:
+        print("Not shown:")
+    for s in rest:
+        e, l_ = s.earlier, s.later
+        if s.status == "too few days":
+            why = (f"before {cut}: {e['n_in']} days in the group and {e['n_out']} not; from then: {l_['n_in']} and {l_['n_out']} "
+                   f"({MIN_GROUP} needed on each side)")
+        elif s.status == "not clear on the earlier weeks":
+            why = f"q = {e['q']:.2f} after the correction"
+        else:
+            why = s.statement
+            if s.status == "did not hold on the later weeks":
+                why += f" From {cut} the difference was {l_['diff']:+.2f}, against {e['diff']:+.2f} before."
+        print(f"  {s.id}: {s.question}\n    {s.status}: {why}")
+    if args.json:
+        write(Path(args.json), json.dumps(as_json(cut, items), indent=1) + "\n")
+        print(f"\nwrote {args.json} (readable by you only)")
+    return 0
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -608,6 +741,10 @@ def main(argv=None) -> int:
                     return _ask(conn, args)
                 if args.cmd == "report":
                     return _report(conn, args)
+                if args.cmd == "forecast":
+                    return _forecast(conn, args)
+                if args.cmd == "suggest":
+                    return _suggest(conn, args)
                 return _import(conn, args)
     except (ConnectorError, VaultError, CliError, NetworkBlocked, ClassRulesError) as e:
         print(f"error: {e}", file=sys.stderr)

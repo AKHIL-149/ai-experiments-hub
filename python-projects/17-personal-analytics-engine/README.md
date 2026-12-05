@@ -3,7 +3,7 @@
 Reads your own digital traces (browser history, git commits, calendar, notes, email) from exports and folders on your own
 computer, and turns them into time-use insights, trends and answers. Everything runs locally: no cloud upload, no account.
 
-**Status: steps 1 to 6 of 8 are built (the sources and a synthetic test person; the privacy tools; the time-use model; insights with evidence and significance tests; questions in plain words, turned into a query plan that code runs; a report with charts as one offline HTML file). There are no forecasts or web app yet.**
+**Status: steps 1 to 7 of 8 are built (the sources and a synthetic test person; the privacy tools; the time-use model; insights with evidence and significance tests; questions in plain words, turned into a query plan that code runs; a report with charts as one offline HTML file; forecasts and suggestions, each kept only if it beats a plain baseline on held-out weeks). There is no web app yet.**
 
 | Step | What | State |
 |---|---|---|
@@ -13,7 +13,7 @@ computer, and turns them into time-use insights, trends and answers. Everything 
 | 4 | Insights: trends, weekly rhythms, changes, unusual days and weeks, each with its evidence rows, size and a significance test | done |
 | 5 | Questions in plain words: a parser (keyword rules, or a local model) writes a query plan, code checks and runs it | done |
 | 6 | Reports: one period's numbers, charts and findings as a single offline HTML file (plotly), and as JSON | done |
-| 7 | Forecasts and suggestions, kept only if they beat a plain baseline | not started |
+| 7 | Forecasts and suggestions, kept only if they beat a plain baseline on held-out weeks | done |
 | 8 | Web app (React + plotly.js), evaluation, final docs, export | not started |
 
 ## Principles this is built on
@@ -52,6 +52,8 @@ python3 -m src.cli insights --evidence day:visits:2026-02-20   # the rows behind
 python3 -m src.cli insights --truth data/synth/truth.json      # which planted patterns were found
 python3 -m src.cli ask "Which weekday do I have the most meetings?"   # a question in plain words
 python3 -m src.cli report                   # the last 28 days as one HTML file with charts (data/reports/, readable by you only)
+python3 -m src.cli forecast                 # the next 7 days, from methods kept only if they beat plain baselines
+python3 -m src.cli suggest                  # comparisons written in advance, shown only if they hold on later weeks
 python3 -m pytest                            # add -m ollama for the two tests that need a running local model
 ```
 
@@ -284,6 +286,90 @@ python3 -m src.cli report --period last_week --no-insights --out week.html   # f
 - **A static file, not a live dashboard.** There are no filters in the page: a different period is a different report. The
   web app (step 8) is where the period becomes a control.
 
+## Forecasts and suggestions (step 7)
+
+```bash
+python3 -m src.cli forecast                                # the 7 days after the data ends, every metric
+python3 -m src.cli forecast --metric last_hour --detail    # each day's 80% range and every backtest week's errors
+python3 -m src.cli forecast --json forecast.json           # every number, for other programs
+python3 -m src.cli suggest                                 # comparisons written in advance, shown only if they hold later
+python3 -m src.cli suggest --evidence late_night_next_focus     # the days behind one
+```
+
+**A forecast method is only used if it beats a plain baseline on weeks it was not chosen on.** The rule was written into
+`src/forecast/backtest.py` before the first run, and the run below is that first run:
+
+- Every Monday with four weeks of data before it is a starting point. From each one, every method forecasts the next Monday to
+  Sunday using only the days before it (a test changes the last week to nonsense and checks that no earlier week's forecast moves).
+- The two **baselines** are the same weekday last week and the mean of the last 28 days. The two **candidates** are the median of
+  that weekday over the last 4 weeks, and the mean of that weekday since the level last changed (the step-4 change test, after the
+  weekly rhythm is taken out, at p < 0.05).
+- The earlier weeks (10 of 16 on 20 weeks of data) pick one candidate per metric. The last third (6 weeks) only judge it. The
+  candidate is kept if its error there is **at least 5% below the better of the two baselines** (the better one on those same
+  weeks, which is the harder bar). If it is not, the forecast is the baseline the earlier weeks preferred, and the output says so.
+- The 80% range is the 10th to 90th percentile of the method's past errors, with weekdays and weekends kept apart. Its coverage
+  is checked on the held-out weeks, using a range built from the earlier weeks only.
+- How many held-out weeks the candidate won, and a paired sign-flip p-value, are printed as information. Six weeks cannot prove
+  much either way, so the decision does not rest on them.
+
+**Results on five synthetic people** (seeds 7, 1, 2, 3, 4), from `PYTHONPATH=. python3 eval/run_forecast_eval.py`, saved in
+`eval/results/forecast.json`:
+
+| Metric | Kept | Held-out error below the better baseline | Held-out weeks won | 80% range held |
+|---|---|---|---|---|
+| active time | 5 of 5 | 38-55% | 3-5 of 6 | 88-98% |
+| work | 5 of 5 | 17-43% | 2-6 | 74-81% |
+| meetings | 5 of 5 | 31-49% | 4-5 | 83-95% |
+| focus | 5 of 5 | 6-34% | 3-6 | 74-88% |
+| commits | 5 of 5 | 19-23% | 3-5 | 67-81% |
+| page visits | 5 of 5 | 39-58% | 3-6 | 88-93% |
+| emails sent | 5 of 5 | 25-44% | 3-6 | 64-90% |
+| first activity | 4 of 5 | 4-40% (4% on seed 2: dropped) | 3-4 | 71-83% |
+| last activity | 5 of 5 | 25-40% | 3-6 | 86-93% |
+
+- **The weekday methods win because this person has a strong weekly rhythm**, and the generator put it there. The 28-day mean
+  ignores weekdays, so the real competitor is "the same weekday last week". The candidates beat it by averaging a few weeks
+  instead of trusting one. A real life with a looser week would give smaller gains, and the rule would then drop more methods.
+- **A big average gain can rest on a few weeks.** On seed 7, active time is 45% better overall but better in only 3 of 6 weeks.
+  None of the sign-flip p-values reach 0.05 except where all 6 weeks were won. That is why the rule judges the error, set before
+  the run, and not a significance test on six numbers.
+- **The ranges are only roughly 80%**: a median of 83% of held-out days, but from 64% (emails sent, seed 3) to 98% (active
+  time, seed 7). Treat them as "usually between", not as calibrated probabilities.
+
+**Controls, each with its expected result written down before the run:**
+
+| Control | Expected | Result |
+|---|---|---|
+| Reply time and note length, generated with no structure | no candidate kept | 0 of 10 kept (gains from -19% to +4%) |
+| Last activity moves later from 2026-03-16 (planted) | change point within a week | 5 of 5 (found 03-12 to 03-16) |
+| The three suggestion comparisons, nothing like them planted | none shown | 0 of 15 shown |
+| Two effects written into the day table (half the focus, and a start 1.5 h later, on the weekday after a late night) | both shown | 9 of 10 shown |
+
+The one injected effect missed is seed 3's focus. Its earlier weeks have 19 late nights. Focus on the days after them is 20 minutes lower, but
+the test there gives q = 0.054, just over the 0.05 cut. That is a power limit, not a broken rule.
+
+**Suggestions** are three comparisons written in `src/forecast/suggest.py` before looking at any data:
+
+- Is there less focus time on weekdays with meetings?
+- Does the next weekday start later after a late night (activity at or after 23:00)?
+- Is there less focus time on the weekday after a late night?
+
+Their plain baseline is "no difference". A comparison is shown only if all four hold:
+
+- On the weeks before the forecasts' held-out weeks, its permutation test passes after a Benjamini-Hochberg correction over the
+  three comparisons.
+- Its size is big enough to matter (the same sizes the insights use).
+- On the held-out weeks the difference points the same way and is at least half as large.
+- Each side has at least 5 days in both parts.
+
+A shown one is worded as a pattern in your own days and comes with "not proof of a cause". Its advice appears only when the
+difference goes the way the advice could act on.
+
+On the five people nothing is shown, which is right, because none of these links was planted. The meetings comparison can never be
+tested on them: they have a meeting on nearly every weekday, and the 6 weekdays without one are the days off and the quiet week,
+which have no focus time at all. Before the held-out check, that would have read as "meetings come with *more* focus" (q ≤ 0.03 on
+three of the five people). The held-out weeks have no weekday without a meeting, so it is refused for having too few days.
+
 ## What each source keeps and drops
 
 | Source | Read from | Kept | Dropped |
@@ -312,7 +398,7 @@ The same seed gives byte-identical files. A different seed gives a different per
 
 ## Verification
 
-- **1,150 tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5, 49 for step 6; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
+- **1,216 tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5, 49 for step 6, 66 for step 7; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
   and import rules (repeatable, all-or-nothing), the command line, the synthetic person (reproducible; reads back to exactly the planned
   counts; every planted pattern is measurably in the imported data; the no-pattern streams measurably have none), and the privacy tools
   (network guard, operating-system sandbox run, forgetting, the encrypted file, permissions, the report).
@@ -387,6 +473,21 @@ The same seed gives byte-identical files. A different seed gives a different per
   date validation anyway; the file's 0600 is also set by `fchmod` straight after opening; and plotly's JSON writer already
   escapes `<`, `>` and `/` in all chart data, so my own escaping of the embedded data is a second layer, kept for anything
   added outside the charts.
+- **Forecasts and suggestions**: each model on histories worked out by hand (the last same weekday, skipping a day with no
+  value; the median of exactly the last four; a change point found after the weekly rhythm is taken out, and not invented by
+  weekends that only have values later); the backtest (which Mondays are starting points, the split, the keep rule at exactly
+  5% and just under, every forecast seeing only the days before its Monday, the error checked against a version worked out
+  separately, wins against the better baseline of each week, a tie not counted as a win, ranges with weekdays and weekends
+  apart, coverage from the earlier weeks only); the suggestions (a real difference shown with its advice, no difference, one
+  too small, one that fades or turns round later, exactly half the effect later, too few days, the correction over the three);
+  the commands on the synthetic person; and both commands under the no-network sandbox (its person is now 12 weeks, the least
+  a forecast is checked on). The evaluation run twice gives byte-identical results.
+- **Break-testing forecasts and suggestions**: 73 deliberate bugs in the models, the backtest, the suggestions and the commands.
+  First round: 55 caught, 18 survived. Seventeen were gaps in my tests, all now covered and re-run caught. Among them: a forecast
+  that also saw the first day it was forecasting; squared errors where absolute ones were meant; no correction over the three
+  comparisons; a later difference pointing the other way still counted as holding; and a median test whose four values had the
+  same mean as their median. One survivor showed a line that could never matter (clipping a forecast at zero, when every model
+  averages values that are never negative). It is removed.
 - **Real defects found by the new tests, now fixed**: a passphrase was silently cut at its first NUL character (so `pw` and `pw\0x` opened
   the same file; the passphrase is now hashed to plain text first); a failed `encrypt` had already switched the original database's journal
   mode, so "nothing was changed" was not true (it now reads a snapshot and leaves the original alone); and sealing an image taken from a
@@ -403,7 +504,7 @@ The same seed gives byte-identical files. A different seed gives a different per
 - **Notes have one time each** (the last edit); a note edited ten times is one event, so writing *activity* cannot be seen from notes yet.
 - **A source that shrinks keeps its old rows.** If Chrome trims its history, importing again does not delete what was already read.
 - **Chrome and notes use the time zone you set now**, not where you were on the day; email and git carry their own offsets, calendars their own zones.
-- **Not here yet:** forecasts, the web app, and a model-worded explanation of an answer (planned for step 5, not built: every
+- **Not here yet:** the web app, and a model-worded explanation of an answer (planned for step 5, not built: every
   answer sentence is a template filled by code).
 - **`ask` answers only what fits the plan's vocabulary.** It cannot answer two measures at once, ratios ("what share of my time is
   work"), hours of the day as a filter ("after 9 pm"), comparisons between sites or between weekdays, or anything about one
@@ -423,6 +524,15 @@ The same seed gives byte-identical files. A different seed gives a different per
   weeks) as exchangeable, which real days are not quite (a busy week tends to follow a busy week), so p-values on real data will be
   somewhat optimistic. The sizes that count as "big enough" (20%, 1 hour, twice the usual) are choices, not measurements. The weekly
   rhythm is assumed to stay the same across the whole span, except where a change is found.
+- **Forecasts are tested on one kind of person.** The five synthetic people share a generator, so they share a steady weekly
+  rhythm. The candidates beat the baselines on 44 of 45 metric-person pairs, but that says the rule works on this kind of data,
+  not that real weeks are this regular. The rule is what carries over: on a looser life it drops the methods that stop helping.
+  Holidays, a new job or a move are not modelled, beyond the change point. Forecasts are per day, 7 days ahead, and nothing
+  forecasts further. The 80% ranges are roughly calibrated at best (64-98% on held-out days).
+- **Suggestions are three fixed questions**, not a search for whatever differs, because a search over many comparisons would find
+  some by chance. A shown suggestion is an association in your own days: the late nights and the slow mornings may both come
+  from something else. On the synthetic people none is shown and the meetings one cannot even be tested. The only evidence that
+  they can show something real is the injected control, which is also my own construction.
 - **Only one change per measure.** The change test finds the single best split; a level that moved twice is reported as one change.
 - **A quiet Monday may not be unusual enough.** Mondays vary more on the synthetic person, so the first of the two days off is found on
   three of five seeds; the Tuesday always.
@@ -461,7 +571,10 @@ src/
   ask/         plan.py (the query plan, its checks, periods to dates); execute.py (running a plan); rules.py (the keyword parser);
                llm.py (the local-only Ollama client); parse.py (the prompt, the retry and the fallback); grade.py (scoring a parser)
   report/      build.py (a period's numbers); charts.py (the plotly figures and the two palettes); page.py (the offline HTML file)
-  cli.py       synth / import / sources / privacy / forget / encrypt / timeuse / classes / insights / ask / report
-eval/          ask_dev.json, ask_test.json (the questions and accepted plans); run_ask_eval.py; results/ (the held-out runs)
-tests/         1,150 tests (+2 that need Ollama)
+  forecast/    models.py (two baselines, two candidates); backtest.py (the rolling weekly backtest, the keep rule, the ranges);
+               suggest.py (the three comparisons and their held-out check)
+  cli.py       synth / import / sources / privacy / forget / encrypt / timeuse / classes / insights / ask / report / forecast / suggest
+eval/          ask_dev.json, ask_test.json (the questions and accepted plans); run_ask_eval.py; run_forecast_eval.py;
+               results/ (the held-out runs)
+tests/         1,216 tests (+2 that need Ollama)
 ```
