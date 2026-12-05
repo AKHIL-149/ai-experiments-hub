@@ -403,6 +403,9 @@ def generate(out: Path, *, seed: int = 7, days: int = 140, start: date = date(20
             {"id": "meeting_heavy_wednesday", "stream": "meeting", "mean_meeting_minutes_wednesday": round(float(np.mean(wed_minutes)), 1),
              "mean_meeting_minutes_other_weekdays": round(float(np.mean(other_minutes)), 1)},
         ],
+        "known_events": [
+            {"id": "vacation", "days": list(vacation), "note": "days off: no commits, mail or meetings, and few visits"},
+        ],
         "null_streams": [
             {"id": "email_reply_latency", "stream": "email", "note": "lognormal, median 90 min, no weekly or trend structure",
              "n_replies": len(reply_latencies)},

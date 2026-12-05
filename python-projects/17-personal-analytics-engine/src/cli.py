@@ -1,5 +1,5 @@
 """Command line: make the synthetic person, import a source, look at what is stored, forget it, encrypt the database,
-see where the time went.
+see where the time went, find patterns in it.
 
     python -m src.cli synth data/synth
     python -m src.cli import chrome data/synth/chrome/History
@@ -14,6 +14,9 @@ see where the time went.
     python -m src.cli timeuse                       time per day: work, comms, leisure, other, meetings, focus (last 14 days)
     python -m src.cli timeuse --day 2026-03-04      one day's sessions and focus blocks
     python -m src.cli classes                       which domains count as work, comms, leisure; the most visited unclassified ones
+    python -m src.cli insights                      trends, weekday and time-of-week patterns, changes, unusual days and weeks
+    python -m src.cli insights --evidence weekday:meeting_min:Wed      the rows one finding rests on
+    python -m src.cli insights --truth data/synth/truth.json           score the findings against the synthetic person's key
     PA_PASSPHRASE=... python -m src.cli --passphrase-env PA_PASSPHRASE encrypt     seal the database under a passphrase
     PA_PASSPHRASE=... python -m src.cli --passphrase-env PA_PASSPHRASE sources     every command then needs the passphrase
 
@@ -91,6 +94,15 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--day-start", type=int, metavar="HOUR", help="hour the day starts, 0-12 (default: 0; 4 counts 01:00 as the night before)")
     cl = sub.add_parser("classes", help="which domains count as work, comms or leisure, and the most visited unclassified ones")
     cl.add_argument("--top", type=int, default=15)
+    ins = sub.add_parser("insights", help="patterns with their evidence, size and significance")
+    ins.add_argument("--all", action="store_true", help="also list what was tested and not found, and unusual days told as part of a week")
+    ins.add_argument("--evidence", metavar="ID", help="show one finding in full: method, numbers and the rows behind it")
+    ins.add_argument("--rows", type=int, default=40, help="evidence rows to print (default: %(default)s)")
+    ins.add_argument("--perms", type=int, default=999, help="shuffles per test (default: %(default)s)")
+    ins.add_argument("--seed", type=int, default=0, help="seed for the shuffles (default: %(default)s)")
+    ins.add_argument("--alpha", type=float, default=0.05, help="false discovery rate for the correction (default: %(default)s)")
+    ins.add_argument("--day-start", type=int, metavar="HOUR", help="hour the day starts, 0-12 (default here: 4)")
+    ins.add_argument("--truth", metavar="FILE", help="the synthetic person's truth.json: say which planted patterns were found")
     return p
 
 
@@ -346,6 +358,104 @@ def _classes(conn, args) -> int:
     return 0
 
 
+def _insights(conn, args) -> int:
+    import json
+
+    import pandas as pd
+
+    from src.insights.detect import analyze
+    from src.insights.metrics import DEFAULT_PARAMS, build
+    from src.model.timeuse import Params
+    if args.perms < 99:
+        raise CliError("--perms must be at least 99")
+    if not 0 < args.alpha < 1:
+        raise CliError("--alpha must be between 0 and 1")
+    if args.rows < 1:
+        raise CliError("--rows must be at least 1")
+    try:
+        params = Params(day_start_hour=args.day_start) if args.day_start is not None else DEFAULT_PARAMS
+    except ValueError as e:
+        raise CliError(str(e)) from e
+    truth = None
+    if args.truth:
+        try:
+            truth = json.loads(Path(args.truth).read_text())
+        except (OSError, ValueError) as e:
+            raise CliError(f"cannot read {args.truth}: {e}") from e
+    data = build(conn, params, _load_classes(args))
+    if data.n_days == 0:
+        print("nothing to show: import a source first")
+        return 0
+    report = analyze(data, n_perm=args.perms, seed=args.seed, alpha=args.alpha)
+    if args.evidence:
+        item = report.by_id(args.evidence)
+        if item is None:
+            raise CliError(f"no finding called {args.evidence!r}; the ids are listed by `insights --all`")
+        _print_evidence(item, args.rows)
+        return 0
+    days = data.days["date"]
+    print(f"{data.n_days} days ({days.iloc[0]} .. {days.iloc[-1]}, day starts {params.day_start_hour:02d}:00). {report.n_tests} tests "
+          f"corrected together (Benjamini-Hochberg, false discovery rate {args.alpha:g}), {args.perms} shuffles each, seed {args.seed}.")
+    print("A finding must be unlikely by chance (q) and big enough to matter; unusual days and weeks are measured in robust "
+          "standard deviations (z) from what is usual around them.\n")
+    shown = report.insights if args.all else report.found
+    titles = {"trend": "Trends", "change": "Changes", "weekday": "Weekdays", "hours": "Times of the week",
+              "week": "Unusual weeks", "day": "Unusual days"}
+    for kind, title in titles.items():
+        items = [i for i in shown if i.kind == kind]
+        if not items:
+            continue
+        print(title)
+        for i in sorted(items, key=lambda i: (not i.significant, i.q if i.q is not None else -abs(i.z or 0), i.id)):
+            mark = "*" if i.significant else " "
+            score = f"q={i.q:.3f}" if i.q is not None else f"z={i.z:+.1f}"
+            note = ""
+            if "explained_by" in i.where:
+                note = f"  [told as {', '.join(map(str, i.where['explained_by'])) if isinstance(i.where['explained_by'], list) else i.where['explained_by']}]"
+            elif "in_week" in i.where:
+                note = f"  [part of the week of {i.where['in_week']}]"
+            print(f" {mark} {score:<9} {i.id}{note}\n      {i.statement}")
+        print()
+    print(f"{len(report.found)} findings" + ("" if args.all else f" ({len(report.insights) - len(report.found)} more tested or flagged "
+          "and not reported: --all lists them)") + ". `insights --evidence ID` shows the rows behind one.")
+    if truth is not None:
+        _print_scorecard(report, truth)
+    return 0
+
+
+def _print_evidence(item, rows: int) -> None:
+    print(f"{item.id}  ({'reported' if item.significant else 'not reported'})")
+    print(f"  {item.statement}")
+    print(f"  method: {item.method}")
+    if item.p is not None:
+        print(f"  p = {item.p:.4f} from the shuffles; q = {item.q:.4f} after the correction")
+    if item.z is not None:
+        print(f"  z = {item.z:+.2f}")
+    sizes = ", ".join(f"{k} {v:.4g}" if isinstance(v, float) else f"{k} {v}" for k, v in item.effect.items())
+    print(f"  size: {sizes}; big enough to matter: {'yes' if item.big_enough else 'no'}")
+    for k, v in item.where.items():
+        print(f"  {k}: {v}")
+    ev = item.evidence
+    print(f"\nevidence ({len(ev)} rows{', first ' + str(rows) if len(ev) > rows else ''}):")
+    print(ev.head(rows).to_string(index=False, float_format=lambda x: f"{x:.2f}"))
+
+
+def _print_scorecard(report, truth: dict) -> None:
+    from src.insights.evaluate import score
+    sc = score(report, truth)
+    print(f"\nAgainst the answer key (seed {truth.get('seed')}): {sc.hits} of {len(sc.planted)} planted patterns found")
+    for c in sc.planted:
+        print(f"  {'found ' if c.found else 'MISSED'}  {c.id}: {c.rule}" + (f"  <- {', '.join(c.matched)}" if c.matched else ""))
+        if not c.found and c.detail:
+            print(f"            measured: {c.detail}")
+    for c in sc.known:
+        print(f"  {'found ' if c.found else 'partly' if c.matched else 'MISSED'}  {c.id} (not a pattern, a known event): {c.rule}"
+              + (f"; {c.detail}" if c.detail else ""))
+    print(f"  {len(sc.false_positives)} findings about the streams planted with no structure (false positives)"
+          + (": " + ", ".join(i.id for i in sc.false_positives) if sc.false_positives else ""))
+    print(f"  {len(sc.others)} other findings: not in the key, so neither right nor wrong (real features of this random person, or chance)")
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -368,6 +478,8 @@ def main(argv=None) -> int:
                     return _timeuse(conn, args)
                 if args.cmd == "classes":
                     return _classes(conn, args)
+                if args.cmd == "insights":
+                    return _insights(conn, args)
                 return _import(conn, args)
     except (ConnectorError, VaultError, CliError, NetworkBlocked, ClassRulesError) as e:
         print(f"error: {e}", file=sys.stderr)

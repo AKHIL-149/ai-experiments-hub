@@ -51,6 +51,7 @@ def test_the_whole_tool_works_with_the_network_denied(sandbox_works, tmp_path):
     assert "events" in sandboxed(*cli, "privacy").stdout
     assert "focus" in sandboxed(*cli, "timeuse").stdout
     assert "rules:" in sandboxed(*cli, "classes").stdout
+    assert "tests corrected together" in sandboxed(*cli, "insights", "--perms", "99").stdout
     sandboxed(*cli, "forget", "1", "--yes")
     env = {"PA_TEST_PASS": "correct horse battery staple"}
     sandboxed(*cli, "--passphrase-env", "PA_TEST_PASS", "encrypt", env=env)
