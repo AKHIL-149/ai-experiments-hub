@@ -55,6 +55,8 @@ def test_the_whole_tool_works_with_the_network_denied(sandbox_works, tmp_path):
     assert "Understood as: Total commits" in sandboxed(*cli, "ask", "How many commits did I make last week?").stdout
     asked = sandboxed(*cli, "ask", "How many commits did I make last week?", "--parser", "model").stdout
     assert "the model could not be used" in asked and "Understood as: Total commits" in asked    # even localhost is denied here
+    reported = sandboxed(*cli, "report", "--perms", "99", "--out", str(tmp_path / "r.html"), "--json", str(tmp_path / "r.json")).stdout
+    assert "wrote" in reported and (tmp_path / "r.html").stat().st_size > 1_000_000
     sandboxed(*cli, "forget", "1", "--yes")
     env = {"PA_TEST_PASS": "correct horse battery staple"}
     sandboxed(*cli, "--passphrase-env", "PA_TEST_PASS", "encrypt", env=env)

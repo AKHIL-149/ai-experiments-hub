@@ -3,7 +3,7 @@
 Reads your own digital traces (browser history, git commits, calendar, notes, email) from exports and folders on your own
 computer, and turns them into time-use insights, trends and answers. Everything runs locally: no cloud upload, no account.
 
-**Status: steps 1 to 5 of 8 are built (the sources and a synthetic test person; the privacy tools; the time-use model; insights with evidence and significance tests; questions in plain words, turned into a query plan that code runs). There are no charts, forecasts or screens yet.**
+**Status: steps 1 to 6 of 8 are built (the sources and a synthetic test person; the privacy tools; the time-use model; insights with evidence and significance tests; questions in plain words, turned into a query plan that code runs; a report with charts as one offline HTML file). There are no forecasts or web app yet.**
 
 | Step | What | State |
 |---|---|---|
@@ -12,7 +12,7 @@ computer, and turns them into time-use insights, trends and answers. Everything 
 | 3 | Time-use model (who owned each minute, sessions, focus blocks, days) | done |
 | 4 | Insights: trends, weekly rhythms, changes, unusual days and weeks, each with its evidence rows, size and a significance test | done |
 | 5 | Questions in plain words: a parser (keyword rules, or a local model) writes a query plan, code checks and runs it | done |
-| 6 | Reports and dashboards (plotly) | not started |
+| 6 | Reports: one period's numbers, charts and findings as a single offline HTML file (plotly), and as JSON | done |
 | 7 | Forecasts and suggestions, kept only if they beat a plain baseline | not started |
 | 8 | Web app (React + plotly.js), evaluation, final docs, export | not started |
 
@@ -51,6 +51,7 @@ python3 -m src.cli insights                 # patterns, each with its size and h
 python3 -m src.cli insights --evidence day:visits:2026-02-20   # the rows behind one finding
 python3 -m src.cli insights --truth data/synth/truth.json      # which planted patterns were found
 python3 -m src.cli ask "Which weekday do I have the most meetings?"   # a question in plain words
+python3 -m src.cli report                   # the last 28 days as one HTML file with charts (data/reports/, readable by you only)
 python3 -m pytest                            # add -m ollama for the two tests that need a running local model
 ```
 
@@ -245,6 +246,44 @@ answer, and 11 of the 70 (5 + 6) should be refused (texts, people, money, the fu
   phrase them. A real person's wording will probably hurt the rules more than the model; that has not been measured. 40 questions
   give a wide margin: 35 of 40 is roughly 74% to 95% at 95% confidence (Wilson interval).
 
+## Reports (step 6)
+
+```bash
+python3 -m src.cli report                                  # the last 28 days (counted back from the last day of data)
+python3 -m src.cli report --period month:2026-03 --json march.json      # a month, and every number in it as JSON
+python3 -m src.cli report --period last_week --no-insights --out week.html   # faster: no significance tests
+```
+
+`report` writes one HTML file, a dashboard for one period. Open it in any browser; nothing needs installing or running.
+
+- **What is in it**:
+  - Six numbers: active time, work, meetings and focus per day; commits and emails sent. Each is set against the same number of
+    days just before, when those days are all in the data.
+  - Where the time went each day: a stacked column per day, with work, email and chat, leisure, other sites and meetings.
+  - When things happen: events a day in each weekday and 3-hour block.
+  - The sites that took the most time, coloured by the kind of activity they count as.
+  - Active time per week over all the data, with the report's weeks in colour and the rest in grey.
+  - The step-4 findings dated inside the period, and those about the whole span.
+  - The same numbers with `--json`, for other programs (and for the web app in step 8).
+- **Every number comes from code** (`src/report/build.py`), from the same day table `ask` and `insights` read. The charts are
+  drawn from those tables and nothing else. March's commits in the report (81) are the same as `ask "commits in March"`.
+- **Offline, and checked as such.** plotly.js (about 4.5 MB) is inside the file, so no web address is involved: no script,
+  style, font or image comes from anywhere else. A Content-Security-Policy in the page also tells the browser to refuse every
+  connection, so a later change that slipped one in would be blocked, not just unwanted. Opened in a browser, the report made one
+  request: the file itself. Site names and finding statements are escaped, including inside the chart data, so a strange
+  domain name cannot add anything to the page. The file holds your activity and is written readable by you only (0600, also
+  when it replaces an older file).
+- **Charts follow the dataviz rules.**
+  - Each kind of activity keeps one colour in every chart, whatever else is shown. The five colours passed a colour-blindness
+    and contrast check in both light and dark mode.
+  - Four of the light colours are under 3:1 contrast against white, so every chart has a legend (when it has more than one
+    series) and a table view under it.
+  - Bars are at most 24 px wide, with hairline grids and one y-axis per chart.
+  - Hovering shows the values, and the stacked days show every kind in one tooltip.
+  - Dark mode has its own colours, following the system or a switch in the page.
+- **A static file, not a live dashboard.** There are no filters in the page: a different period is a different report. The
+  web app (step 8) is where the period becomes a control.
+
 ## What each source keeps and drops
 
 | Source | Read from | Kept | Dropped |
@@ -273,7 +312,7 @@ The same seed gives byte-identical files. A different seed gives a different per
 
 ## Verification
 
-- **1,101 tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
+- **1,150 tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5, 49 for step 6; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
   and import rules (repeatable, all-or-nothing), the command line, the synthetic person (reproducible; reads back to exactly the planned
   counts; every planted pattern is measurably in the imported data; the no-pattern streams measurably have none), and the privacy tools
   (network guard, operating-system sandbox run, forgetting, the encrypted file, permissions, the report).
@@ -333,6 +372,21 @@ The same seed gives byte-identical files. A different seed gives a different per
   data that runs past the real today; a split into several weeks graded as a single value because its first row happened to match;
   "the last 2 weeks" counted as 2 days; received mail refused for the wrong reason; a retry that dropped the examples; "lowest" with a
   grouping turned into "most first"; and a one-number answer printing a table it does not need.
+- **Reports**: the numbers on the hand-built month (each figure, the change against the period before or the reason there is
+  none, the rhythm averaged per weekday, each visit counted once per site, weeks marked as in the report or not, findings split by
+  date, the JSON); each chart against its table (fixed colours per kind, also when a kind is missing; bars no wider than 24 px for
+  any number of days; one axis; a legend only for two or more series); the page (nothing in it points outside the file, the
+  Content-Security-Policy refuses every connection, a domain name built to break out of the page stays text, the file is 0600 even
+  when it replaces a wider one); the command on the synthetic person; and a report written under the no-network sandbox. Opened
+  in a browser, light and dark, with no console errors and no request but the file itself.
+- **Break-testing reports**: 58 deliberate bugs in the numbers, the charts, the page and the command. First round: 52 caught, 6
+  survived. Two were gaps in my tests: the test month had no page visits or sent emails by hour, so leaving them out of the
+  rhythm went unnoticed, and the JSON's "in this report" flag was only checked on a report covering every week. Both are now
+  covered and caught. One survivor showed dead code: an "include every dated finding for `all`" branch that cannot change
+  anything, because `all` already spans every date. It is removed. Three cannot change behaviour: a range without `..` fails
+  date validation anyway; the file's 0600 is also set by `fchmod` straight after opening; and plotly's JSON writer already
+  escapes `<`, `>` and `/` in all chart data, so my own escaping of the embedded data is a second layer, kept for anything
+  added outside the charts.
 - **Real defects found by the new tests, now fixed**: a passphrase was silently cut at its first NUL character (so `pw` and `pw\0x` opened
   the same file; the passphrase is now hashed to plain text first); a failed `encrypt` had already switched the original database's journal
   mode, so "nothing was changed" was not true (it now reads a snapshot and leaves the original alone); and sealing an image taken from a
@@ -349,13 +403,17 @@ The same seed gives byte-identical files. A different seed gives a different per
 - **Notes have one time each** (the last edit); a note edited ten times is one event, so writing *activity* cannot be seen from notes yet.
 - **A source that shrinks keeps its old rows.** If Chrome trims its history, importing again does not delete what was already read.
 - **Chrome and notes use the time zone you set now**, not where you were on the day; email and git carry their own offsets, calendars their own zones.
-- **Not here yet:** charts, forecasts, screens, and a model-worded explanation of an answer (planned for step 5, not built: every
+- **Not here yet:** forecasts, the web app, and a model-worded explanation of an answer (planned for step 5, not built: every
   answer sentence is a template filled by code).
 - **`ask` answers only what fits the plan's vocabulary.** It cannot answer two measures at once, ratios ("what share of my time is
   work"), hours of the day as a filter ("after 9 pm"), comparisons between sites or between weekdays, or anything about one
   meeting or one email. Those are refused or answered as the closest plan, and the "Understood as" line is how to tell which.
   Questions are English only. "Insights in April" can filter only dated findings (changes, unusual days and weeks); trends and weekly
   rhythms are about the whole span. A month named without a year is the most recent one not after 'today'.
+- **Reports:** a report is 4.6 MB, almost all of it plotly.js, because nothing may be loaded from elsewhere. "Events" in the
+  time-of-day chart count page visits, commits and sent emails alike, so browsing dominates them. The change against the period
+  before is a plain difference, not a test; the findings section is where significance lives. The layout was checked by eye in
+  one browser (the app's built-in Chromium), in light and dark mode and at about 800 px wide, not on a phone or in print.
 - **The keyword rules are brittle in ways a test set of 40 does not show.** Word order matters ("did I receive mail" is refused as
   received mail; "mail did I receive" is read as time on email), "weeks" anywhere means a split by week, and a plural like "emails" is
   not the word "email". The "Understood as" line shows such misreadings; `--parser model` reads wording more loosely but makes other
@@ -402,7 +460,8 @@ src/
                statistic, robust scale); detect.py (the five kinds of finding); evaluate.py (scoring against the answer key)
   ask/         plan.py (the query plan, its checks, periods to dates); execute.py (running a plan); rules.py (the keyword parser);
                llm.py (the local-only Ollama client); parse.py (the prompt, the retry and the fallback); grade.py (scoring a parser)
-  cli.py       synth / import / sources / privacy / forget / encrypt / timeuse / classes / insights / ask
+  report/      build.py (a period's numbers); charts.py (the plotly figures and the two palettes); page.py (the offline HTML file)
+  cli.py       synth / import / sources / privacy / forget / encrypt / timeuse / classes / insights / ask / report
 eval/          ask_dev.json, ask_test.json (the questions and accepted plans); run_ask_eval.py; results/ (the held-out runs)
-tests/         1,101 tests (+2 that need Ollama)
+tests/         1,150 tests (+2 that need Ollama)
 ```

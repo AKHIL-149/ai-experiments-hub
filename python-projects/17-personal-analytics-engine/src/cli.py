@@ -17,6 +17,9 @@ see where the time went, find patterns in it.
     python -m src.cli insights                      trends, weekday and time-of-week patterns, changes, unusual days and weeks
     python -m src.cli insights --evidence weekday:meeting_min:Wed      the rows one finding rests on
     python -m src.cli insights --truth data/synth/truth.json           score the findings against the synthetic person's key
+    python -m src.cli ask "Which weekday do I have the most meetings?"  a question in plain words
+    python -m src.cli report                        the last 28 days as one HTML file with charts (offline; readable by you only)
+    python -m src.cli report --period month:2026-03 --json march.json   another period, and its numbers as JSON
     PA_PASSPHRASE=... python -m src.cli --passphrase-env PA_PASSPHRASE encrypt     seal the database under a passphrase
     PA_PASSPHRASE=... python -m src.cli --passphrase-env PA_PASSPHRASE sources     every command then needs the passphrase
 
@@ -113,6 +116,15 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--plan", action="store_true", help="also print the query plan as JSON")
     ask.add_argument("--evidence", action="store_true", help="also print the rows the answer was computed from")
     ask.add_argument("--rows", type=int, default=20, help="table and evidence rows to print (default: %(default)s)")
+    rep = sub.add_parser("report", help="one period's numbers, charts and findings as a single offline HTML file")
+    rep.add_argument("--period", default="last_days:28",
+                     help="last_days:N, last_weeks:N, this_week, last_week, this_month, last_month, month:YYYY-MM, day:YYYY-MM-DD, "
+                          "range:YYYY-MM-DD..YYYY-MM-DD or all (default: %(default)s)")
+    rep.add_argument("--out", metavar="FILE", help="where to write the HTML (default: reports/report-START-END.html in the data folder)")
+    rep.add_argument("--json", metavar="FILE", help="also write every number in the report as JSON")
+    rep.add_argument("--today", metavar="YYYY-MM-DD", help="the day periods count back from (default: today, or the last day of data)")
+    rep.add_argument("--no-insights", action="store_true", help="leave out the findings (faster: no significance tests)")
+    rep.add_argument("--perms", type=int, default=999, help="shuffles per test for the findings (default: %(default)s)")
     return p
 
 
@@ -526,6 +538,48 @@ def _ask(conn, args) -> int:
     return 0
 
 
+def _report(conn, args) -> int:
+    import json
+    from datetime import date
+
+    from src.insights.detect import analyze, fmt
+    from src.insights.metrics import DEFAULT_PARAMS, build
+    from src.report.build import ReportError, as_json, build_report
+    from src.report.page import render, write
+    if args.perms < 99:
+        raise CliError("--perms must be at least 99")
+    today = None
+    if args.today:
+        try:
+            today = date.fromisoformat(args.today)
+        except ValueError as e:
+            raise CliError(f"--today must be a date like 2026-05-24, not {args.today!r}") from e
+    data = build(conn, DEFAULT_PARAMS, _load_classes(args))
+    try:
+        if data.n_days == 0:
+            raise ReportError("there is no data yet: import a source first")
+        insights = None if args.no_insights else analyze(data, n_perm=args.perms)
+        report = build_report(data, args.period, today=today, insights=insights)
+    except ReportError as e:
+        raise CliError(str(e)) from e
+    out = Path(args.out) if args.out else get_settings().data_dir / "reports" / f"report-{report.start}-{report.end}.html"
+    write(out, render(report))
+    if args.json:
+        write(Path(args.json), json.dumps(as_json(report), indent=1, default=str) + "\n")
+    print(f"{report.start} to {report.end} ({report.n_days} days)")
+    for n in report.notes:
+        print(f"  note: {n}")
+    for k in report.kpis:
+        value = fmt(k.value, "min") if k.unit == "min" else f"{k.value:,.0f}"
+        change = f"  ({k.change:+.0%} against the {report.n_days} days before)" if k.change is not None else ""
+        print(f"  {k.label + (' (average)' if k.unit == 'min' else ''):<28} {value}{change}")
+    if insights is not None:
+        nf, ns = len(report.findings), len(report.spanning)
+        print(f"  {nf} finding{'s' if nf != 1 else ''} in this period, {ns} across all the data")
+    print(f"wrote {out}" + (f" and {args.json}" if args.json else "") + " (readable by you only)")
+    return 0
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -552,6 +606,8 @@ def main(argv=None) -> int:
                     return _insights(conn, args)
                 if args.cmd == "ask":
                     return _ask(conn, args)
+                if args.cmd == "report":
+                    return _report(conn, args)
                 return _import(conn, args)
     except (ConnectorError, VaultError, CliError, NetworkBlocked, ClassRulesError) as e:
         print(f"error: {e}", file=sys.stderr)
