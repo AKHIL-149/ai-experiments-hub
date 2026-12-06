@@ -6,9 +6,9 @@ import { ErrorNote, Loading } from "./Status.jsx";
 export const EXAMPLES = [
   "How many commits did I make last week?",
   "Which weekday do I have the most meetings?",
-  "How much time did I spend on leisure sites in March?",
+  "How much leisure time did I have in March?",
   "When do I usually start on weekdays?",
-  "Which sites took the most time last month?",
+  "Which leisure sites took the most time last month?",
 ];
 
 export default function Ask() {

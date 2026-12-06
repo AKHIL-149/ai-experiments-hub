@@ -18,7 +18,7 @@ test("a question is answered with what it was understood as, notes, a table and 
   expect(await screen.findByText(`Understood as: ${FIXTURES.ask.understood}`)).toBeInTheDocument();
   expect(calls).toEqual(["/api/ask?q=Which+weekday+do+I+have+the+most+meetings%3F&parser=rules"]);
   expect(screen.getByText(FIXTURES.ask.answer)).toBeInTheDocument();
-  expect(screen.getByText(`Note: ${FIXTURES.ask.notes[0]}`)).toBeInTheDocument();
+  expect(screen.queryByText(/^Note:/)).toBeNull();                         // about all the data: 'today' decided nothing
   expect(screen.getByText("The plan (rules) and the rows behind the answer (140)")).toBeInTheDocument();
   const [table, evidence] = screen.getAllByRole("table");
   expect(within(table).getAllByRole("row")).toHaveLength(8);
@@ -46,6 +46,14 @@ test("a question that cannot be answered says why, and a blank one is not sent",
   await userEvent.type(box, "why{enter}");
   expect(await screen.findByRole("alert")).toHaveTextContent("could not be turned into a plan");
   expect(box).toHaveAttribute("maxLength", "300");
+});
+
+test("each note is shown once, in its own line", async () => {
+  const notes = ["your data ends on 2026-05-24, so 'today' means 2026-05-24", "time on a site is the time the visit owned"];
+  mockFetch({ "/api/ask": { ...clone(FIXTURES.ask), notes } });
+  render(<Ask />);
+  await userEvent.click(screen.getByRole("button", { name: EXAMPLES[0] }));
+  expect((await screen.findAllByText(/^Note:/)).map((p) => p.textContent)).toEqual(notes.map((n) => `Note: ${n}`));
 });
 
 test("a one-row answer has no table of its own", async () => {

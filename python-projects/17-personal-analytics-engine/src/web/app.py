@@ -150,7 +150,7 @@ def create_app(snap: Snapshot, *, dist: Path = DIST, allowed_hosts: set[str] | N
                 raise HTTPException(400, str(e))
         last = snap.data.days["date"].iloc[-1]
         parsed = understand(q, ctx.today, ctx.first, last, parser=parser, client=client)
-        notes = [ctx.note] if ctx.note else []
+        notes = []                      # the executor adds the 'today' note itself, only where 'today' decided the days
         if parsed.source == "rules (model unavailable)":
             notes.append(f"the model could not be used ({parsed.error}), so the keyword rules read the question")
         if parsed.plan is None:

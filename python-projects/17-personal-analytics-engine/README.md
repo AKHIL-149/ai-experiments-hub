@@ -436,7 +436,7 @@ marked owner-only, so the same data gives the same bytes. From the command line 
 ```bash
 cd web
 npm install
-npm test                                     # 60 tests (Vitest, jsdom), with real API answers saved in web/tests/fixtures
+npm test                                     # 61 tests (Vitest, jsdom), with real API answers saved in web/tests/fixtures
 npm run dev                                  # http://127.0.0.1:5173 with hot reload, forwarding /api to `serve` on :8017
 npm run build                                # writes web/dist, which `serve` sends
 ```
@@ -508,7 +508,7 @@ The same seed gives byte-identical files. A different seed gives a different per
 
 ## Verification
 
-- **1,287 Python tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5, 49 for step 6, 66 for step 7, 71 for step 8; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`), and **60 tests of the React app** (`npm test` in `web/`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
+- **1,289 Python tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5, 49 for step 6, 66 for step 7, 73 for step 8; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`), and **61 tests of the React app** (`npm test` in `web/`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
   and import rules (repeatable, all-or-nothing), the command line, the synthetic person (reproducible; reads back to exactly the planned
   counts; every planted pattern is measurably in the imported data; the no-pattern streams measurably have none), and the privacy tools
   (network guard, operating-system sandbox run, forgetting, the encrypted file, permissions, the report).
@@ -600,7 +600,7 @@ The same seed gives byte-identical files. A different seed gives a different per
   averages values that are never negative). It is removed.
 - **The web app and the export**: the server, through its test client. Requests addressed to this computer by any of its names
   are answered and any other name gets 403. POST, PUT, DELETE and PATCH get 405, and every route is a GET. The headers on pages and
-  answers are checked, and each answer matches the command line on the same data (the same 81 commits in March, the same findings). Bad periods, questions, parsers and dates are refused with a reason. The model parser falls back to the rules
+  answers are checked, and each answer matches the command line on the same data (the same 81 commits in March, the same findings). Bad periods, questions, parsers and dates are refused with a reason. Every example button on the Ask screen must be answered, and one about time must measure time; an answer's notes must be the command line's, each once. The model parser falls back to the rules
   when nothing answers, and a model address on another computer is refused. With no data, every screen says to import first. The
   answers are strict JSON. Asset paths cannot climb out of the built app's folder. `serve` refuses a non-loopback host before
   listening, and hands uvicorn only the address it checked. The built page names no outside address, and only `web/src/api.js`
@@ -718,5 +718,5 @@ web/           the React app: src/ (api.js is the only code that fetches; screen
                API answers), dist/ (the built app, committed)
 eval/          ask_dev.json, ask_test.json (the questions and accepted plans); run_ask_eval.py; run_forecast_eval.py;
                run_final_eval.py (seeds 11-15); results/ (the held-out runs)
-tests/         1,287 tests (+2 that need Ollama); the React app's 60 are in web/tests/
+tests/         1,289 tests (+2 that need Ollama); the React app's 61 are in web/tests/
 ```

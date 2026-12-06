@@ -2,6 +2,7 @@
 command line."""
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -128,6 +129,33 @@ def test_ask_answers_with_the_plan_and_its_rows(client):
     j = client.get("/api/ask", params={"q": "How many commits did I make in March?"}).json()
     assert j["source"] == "rules" and j["plan"]["measure"] == "commits" and "81" in j["answer"]
     assert j["understood"].startswith("Total commits") and len(j["evidence"]) == 31
+
+
+ASK_EXAMPLES = re.findall(r'^  "([^"]+)",$', (ROOT / "web" / "src" / "components" / "Ask.jsx").read_text(), re.M)
+COUNTS = {"commits", "visits", "sent", "notes", "meetings", "sessions", "focus_blocks"}
+
+
+def test_every_example_button_in_the_app_is_read_the_way_it_is_meant(client):
+    """The Ask screen offers these questions as examples, so each must be answered, and one about time must measure time."""
+    assert len(ASK_EXAMPLES) == 5
+    for q in ASK_EXAMPLES:
+        j = client.get("/api/ask", params={"q": q}).json()
+        assert "answer" in j and j["plan"].get("kind") != "unsupported", (q, j)
+        if "time" in q:
+            assert j["plan"]["measure"] not in COUNTS, (q, j["understood"])
+
+
+def test_ask_gives_the_same_notes_as_the_command_line_each_once(client, snap):
+    from src.ask.execute import Context, execute
+    from src.ask.parse import understand
+    for q in ("Which leisure sites took the most time last month?", "How many commits did I make in March?"):
+        ctx = Context.of(snap.data, None)
+        parsed = understand(q, ctx.today, ctx.first, snap.data.days["date"].iloc[-1], parser="rules")
+        want = execute(parsed.plan, ctx).notes
+        notes = client.get("/api/ask", params={"q": q}).json()["notes"]
+        assert notes == want and len(set(notes)) == len(notes), q
+    today = [n for n in client.get("/api/ask", params={"q": "How many commits did I make last week?"}).json()["notes"] if "today" in n]
+    assert len(today) == 1                                       # 'last week' depends on today, so it is said, once
 
 
 @pytest.mark.parametrize("params, message", [({"q": "  "}, "ask a question"), ({"q": "x" * 301}, "at most 300"),
