@@ -16,6 +16,22 @@ computer, and turns them into time-use insights, trends and answers. Everything 
 | 7 | Forecasts and suggestions, kept only if they beat a plain baseline on held-out weeks | done |
 | 8 | Web app (React + plotly.js) on this computer only, export of everything, final evaluation on new people | done |
 
+## Video tour
+
+A 3-minute-35-second narrated walkthrough of the web app ([`docs/personal-analytics-tour.mp4`](docs/personal-analytics-tour.mp4), 10.7 MB, 1280x720). It was recorded in a
+scripted headless browser against the running app (`serve`) on the synthetic person (140 days, 5 sources), with a drawn cursor added so the clicks can be followed:
+
+1. Overview: the six numbers against the 28 days before, the day-by-day chart with its table view, and the period set to all the data.
+2. Insights: 48 findings from 255 tests, and the evidence page of one (Wednesdays have 5.3x the meeting time of other weekdays).
+3. Ask: "Which weekday do I have the most meetings?", "How many commits did I make last week?" with its plan and rows, and a question outside the data ("How much money did I spend last month?"), which is refused.
+4. Forecast: how a method is kept, and the active-time forecast with its 80% range.
+5. Suggestions (none passed for this person, and the page says why), Export, and the dark colours.
+
+What it is not: the voice is Microsoft's online "Ava" voice (`en-US-AvaNeural`, through the `edge-tts` package), so the narration text was sent to that service when
+it was made; no data was (the text only describes the screens). The video shows one run of the app and nothing in it is a test: the numbers on screen are the ones
+this synthetic person gives, and the video will go out of date if the screens change. It leaves out the command line (`import`, `report`, `forget`, `encrypt`) and the
+weaker results in [The final evaluation](#the-final-evaluation-five-people-never-used-while-building) and [Known limits](#known-limits); the closing words name two of them.
+
 ## Principles this is built on
 
 - **Code computes every number; the model only reads the question.** A local 8B model is poor at arithmetic and dates. In step 5
@@ -718,5 +734,6 @@ web/           the React app: src/ (api.js is the only code that fetches; screen
                API answers), dist/ (the built app, committed)
 eval/          ask_dev.json, ask_test.json (the questions and accepted plans); run_ask_eval.py; run_forecast_eval.py;
                run_final_eval.py (seeds 11-15); results/ (the held-out runs)
+docs/          personal-analytics-tour.mp4 (the narrated walkthrough of the web app) and its poster image
 tests/         1,289 tests (+2 that need Ollama); the React app's 61 are in web/tests/
 ```
