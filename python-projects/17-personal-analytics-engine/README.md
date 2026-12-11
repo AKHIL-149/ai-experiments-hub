@@ -54,6 +54,8 @@ python3 -m src.cli import git data/synth/repo --author maya@example.org
 python3 -m src.cli import ics data/synth/calendar.ics
 python3 -m src.cli import notes data/synth/notes
 python3 -m src.cli import mbox data/synth/mail.mbox --me maya@example.org
+python3 -m src.cli setup                    # your own data instead: finds what can be connected, shows the paths, asks which
+python3 -m src.cli refresh                  # reads every connected source (and the inbox folder) again; only new events are added
 python3 -m src.cli sources
 python3 -m src.cli privacy                  # what is stored, per source
 python3 -m src.cli forget 2                 # says what would go; add --yes to do it (or --all --yes for everything)
@@ -78,6 +80,30 @@ python3 -m pytest                            # add -m ollama for the two tests t
 The database is `data/analytics.db` (git-ignored). `PA_DB_PATH`, `PA_DATA_DIR` and `PA_TZ` override the location and the time zone
 that "local time" means (default: this computer's). Importing the same source twice changes nothing; a read that fails half way
 leaves the database exactly as it was.
+
+## Connecting your data: setup and refresh
+
+`import` needs one command per source and the exact path. For your own data there is a shorter way:
+
+- **`setup`** looks in the usual places and shows the exact paths it found: Chrome and Chromium profiles (`History`), `.ics` and `.mbox` files in
+  `~/Downloads`, and git repositories under any folder you name (it suggests folders such as `~/code` or `~/Documents/GitHub`; it does not enter hidden
+  folders, installed packages or links, goes three levels down and stops at 200). It asks per group: Enter connects all, `n` none, or numbers like `1,3`.
+  It also asks for your email address (git's own `user.email` is offered), which picks out your own commits and tells sent mail from received, and
+  whether to keep titles and subjects. Looking only lists file names; nothing is read until you say yes. Without a terminal, `--yes` answers every
+  question with its default and `--git-root`, `--notes`, `--me`, `--downloads` and `--no-titles` give the answers; `--show` lists what is connected and
+  `--remove N` disconnects one (what was already read stays until `forget`).
+- **`refresh`** reads every connected source again and adds what is new, then does the same for the inbox folder (`data/inbox`, or `PA_INBOX`): drop a
+  `.ics` or `.mbox` file or a folder named `notes` there and it is read without any setup. One source that cannot be read (a moved file, a
+  deleted repository) is reported and does not stop the others; the exit code is then 1. `--only chrome|git|ics|notes|mbox` reads one kind.
+
+What is saved is `sources.json` in the data folder (or `PA_SOURCES`): paths, labels, your address and two choices, readable by you only, written whole or not at
+all. No event, title or address from the data ever goes into it, and a test checks that. Page titles are never kept unless you edit the file to say so.
+It is the same machinery as `import` (the same source read by either is one source, never doubled), and nothing runs in the background: a source is
+read when you run `refresh`, from the path you approved, and never changed.
+
+What it does not do: it looks for Chrome only in the home folder of whoever runs it, so for another person's History file use `import chrome`; with
+several addresses, "only my commits" uses the first; and the Downloads files are connected by path, so a file you move or delete is reported by `refresh`
+as missing until you disconnect it.
 
 ## Privacy tools (step 2)
 
@@ -524,7 +550,7 @@ The same seed gives byte-identical files. A different seed gives a different per
 
 ## Verification
 
-- **1,289 Python tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5, 49 for step 6, 66 for step 7, 73 for step 8; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`), and **61 tests of the React app** (`npm test` in `web/`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
+- **1,380 Python tests** (292 from steps 1-2, 526 for step 3, 142 for step 4, 141 for step 5, 49 for step 6, 66 for step 7, 73 for step 8, 91 for setup and refresh; many are the same check over different seeds), plus 2 that need a running local model (`pytest -m ollama`), and **61 tests of the React app** (`npm test` in `web/`): every connector against hand-built fixtures (exact times, daylight-saving changes, repeat rules, edge cases), the database
   and import rules (repeatable, all-or-nothing), the command line, the synthetic person (reproducible; reads back to exactly the planned
   counts; every planted pattern is measurably in the imported data; the no-pattern streams measurably have none), and the privacy tools
   (network guard, operating-system sandbox run, forgetting, the encrypted file, permissions, the report).
@@ -633,6 +659,24 @@ The same seed gives byte-identical files. A different seed gives a different per
   uses 999. The export's `extra` column was never read back. In the app, changing the period could flash "aborted" as an error and
   blank the old numbers while the new ones loaded. A blank question submitted directly would have been sent, and charts were never
   cleaned up.
+- **Setup and refresh**: what is offered (Chrome and Chromium profiles on macOS, Linux and Windows layouts and which profile folders count;
+  repositories below a folder, with the depth limit, the cap, submodules, junk folders, hidden folders and links); the answers (Enter, `n`,
+  numbers and ranges, an unclear answer asked again, what is already connected not offered twice, one folder under two names counted once);
+  that every path is on screen before the question about it and nothing is read before the end; the saved file (only paths and choices,
+  written whole or not at all, owner-only, a damaged or foreign file refused with the reason); and `refresh` (the same data as `import`
+  by hand, the same source never doubled, a changed note counted as changed, the choices honoured including no page titles, only my commits
+  as a real filter, the inbox, one broken source not stopping the others, the exit code, the files read left untouched). The commands ran
+  on a fake home folder filled with the synthetic person, through a terminal answered by script, on an encrypted database, and under the
+  no-network sandbox.
+- **Break-testing setup and refresh**: 102 deliberate bugs in the new module, the two commands, the settings and the git helper. First
+  round: 88 caught, 14 survived, all gaps in my tests, now covered and re-run caught. Among them: `setup --remove 0` would have removed the
+  last source without a word; inbox mail kept its subjects after you chose to keep none; `refresh` would have printed no skipped lines and
+  counted no changed events; `--only`, `--no-titles` and `import ... --no-titles` were never checked; Chromium on macOS was never looked
+  for. (The run was cut off once, so the last 27 were run in a second pass.)
+- **Real defects found while building them**: `import` crashed for every kind but Chrome after I moved connector construction into
+  one function (it read an option that only Chrome's command has; found by the first run of the tests); the same folder spelled `code` and
+  `Code` on a case-insensitive disk was offered twice (found by running `setup` on a fake home); and pressing Enter in the terminal returned
+  an empty answer instead of the default shown (found on reading, now tested).
 - **Real defects found by the new tests, now fixed**: a passphrase was silently cut at its first NUL character (so `pw` and `pw\0x` opened
   the same file; the passphrase is now hashed to plain text first); a failed `encrypt` had already switched the original database's journal
   mode, so "nothing was changed" was not true (it now reads a snapshot and leaves the original alone); and sealing an image taken from a
@@ -716,7 +760,8 @@ The same seed gives byte-identical files. A different seed gives a different per
 src/
   core/        settings, the SQLite schema, time-zone helpers; privacy.py (network guard, forget, report); vault.py (encrypted file)
   connectors/  chrome.py git.py ics.py notes.py mbox.py (+ base.py: what a connector yields)
-  services/    ingest.py  (read one source into the database, repeatably and all or nothing)
+  services/    ingest.py  (read one source into the database, repeatably and all or nothing); connect.py (setup: what to offer and
+               what is saved; refresh: read it all again; the inbox)
   model/       classes.py (which kind of activity an event is; the rules file); timeuse.py (owned time, sessions, focus blocks, days)
   synth/       persona.py (the made-up person and its answer key); episodes.py (scripted days with known sessions and focus blocks)
   insights/    metrics.py (the day table the insights read); stats.py (permutation tests, Benjamini-Hochberg, Kendall, change
@@ -728,12 +773,12 @@ src/
                suggest.py (the three comparisons and their held-out check)
   web/         app.py (the read-only API, the guard, the headers, the built app); serve.py (loopback only, through uvicorn)
   export.py    the snapshot the app and the export read; the zip
-  cli.py       synth / import / sources / privacy / forget / encrypt / timeuse / classes / insights / ask / report / forecast /
-               suggest / serve / export
+  cli.py       synth / setup / refresh / import / sources / privacy / forget / encrypt / timeuse / classes / insights / ask / report /
+               forecast / suggest / serve / export
 web/           the React app: src/ (api.js is the only code that fetches; screens in components/), tests/ (Vitest, with saved
                API answers), dist/ (the built app, committed)
 eval/          ask_dev.json, ask_test.json (the questions and accepted plans); run_ask_eval.py; run_forecast_eval.py;
                run_final_eval.py (seeds 11-15); results/ (the held-out runs)
 docs/          personal-analytics-tour.mp4 (the narrated walkthrough of the web app) and its poster image
-tests/         1,289 tests (+2 that need Ollama); the React app's 61 are in web/tests/
+tests/         1,380 tests (+2 that need Ollama); the React app's 61 are in web/tests/
 ```

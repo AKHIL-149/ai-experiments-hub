@@ -75,3 +75,13 @@ class GitHistory(Connector):
             title=subject if self.keep_subjects else None, category=repo_name, value=float(added + deleted),
             meta={"added": added, "deleted": deleted, "files": files, "merge": len(parents.split()) > 1},
         )
+
+
+def git_user_email() -> str | None:
+    """The address git itself commits under on this computer (`git config user.email`), or None. Read only; nothing is sent."""
+    try:
+        done = subprocess.run(["git", "config", "--get", "user.email"], capture_output=True, text=True, errors="replace", timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    value = done.stdout.strip()
+    return value if done.returncode == 0 and value else None

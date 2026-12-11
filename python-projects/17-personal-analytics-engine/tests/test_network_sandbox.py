@@ -66,3 +66,18 @@ def test_the_whole_tool_works_with_the_network_denied(sandbox_works, tmp_path):
     env = {"PA_TEST_PASS": "correct horse battery staple"}
     sandboxed(*cli, "--passphrase-env", "PA_TEST_PASS", "encrypt", env=env)
     assert "events" in sandboxed(*cli, "--passphrase-env", "PA_TEST_PASS", "sources", env=env).stdout
+
+
+def test_setup_and_refresh_work_with_the_network_denied(sandbox_works, tmp_path):
+    out = tmp_path / "persona"
+    sandboxed(sys.executable, "-m", "src.cli", "synth", str(out), "--days", "63")
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {"HOME": str(home), "PA_DATA_DIR": str(tmp_path / "data")}
+    cli = [sys.executable, "-m", "src.cli", "--tz", "Europe/Berlin"]
+    first = sandboxed(*cli, "setup", "--yes", "--me", "maya@example.org", "--git-root", str(out), "--downloads", str(out),
+                      "--notes", str(out / "notes"), env=env).stdout
+    assert "Saved 4 connected source(s)" in first and "read 4 source(s)" in first       # the repository, the calendar, the mailbox, the notes
+    again = sandboxed(*cli, "refresh", env=env).stdout
+    assert "0 new events, 0 changed" in again
+    assert "git" in sandboxed(*cli, "sources", env=env).stdout

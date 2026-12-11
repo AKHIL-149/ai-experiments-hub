@@ -7,6 +7,8 @@ see where the time went, find patterns in it.
     python -m src.cli import ics data/synth/calendar.ics
     python -m src.cli import notes data/synth/notes
     python -m src.cli import mbox data/synth/mail.mbox --me maya@example.org
+    python -m src.cli setup                         find what can be connected, show the paths, ask which; saved as paths only
+    python -m src.cli refresh                       read every connected source (and the inbox folder) again; only new events are added
     python -m src.cli sources
     python -m src.cli privacy                       what is stored, per source
     python -m src.cli forget 2 --yes                remove source #2 and everything read from it (without --yes: only says what would go)
@@ -38,7 +40,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.connectors.base import ConnectorError
+from src.connectors.base import SOURCE_KINDS, ConnectorError
 from src.connectors.chrome import ChromeHistory
 from src.connectors.git import GitHistory
 from src.connectors.ics import IcsCalendar
@@ -49,6 +51,8 @@ from src.core.db import connect
 from src.core.privacy import NetworkBlocked, forbid_network, forget_all, forget_source, storage_report
 from src.core.vault import Vault, VaultError, is_encrypted
 from src.model.classes import ClassRulesError, Classes
+from src.services.connect import (ConnectError, build_connector, describe, load_config, refresh, remove_source, run_setup,
+                                  save_config)
 from src.services.ingest import import_source
 
 
@@ -86,6 +90,18 @@ def build_parser() -> argparse.ArgumentParser:
     for sp in (c, g, i, n, m):
         sp.add_argument("--label")
 
+    st = sub.add_parser("setup", help="connect your data: finds the usual places, shows the exact paths, asks which to connect")
+    st.add_argument("--yes", action="store_true", help="answer every question with its default (connect everything found, then read it)")
+    st.add_argument("--git-root", action="append", default=[], metavar="DIR", help="a folder to search for git repositories (repeat for several)")
+    st.add_argument("--notes", action="append", default=[], metavar="DIR", help="a folder of Markdown or text notes (repeat for several)")
+    st.add_argument("--me", action="append", default=[], metavar="ADDRESS", help="your own email address (repeat for several)")
+    st.add_argument("--no-titles", action="store_true", help="keep no titles of meetings and notes, no commit or mail subjects")
+    st.add_argument("--downloads", metavar="DIR", help="where to look for .ics and .mbox files (default: ~/Downloads)")
+    st.add_argument("--show", action="store_true", help="only list the connected sources")
+    st.add_argument("--remove", type=int, metavar="N", help="disconnect source number N from --show (data already read stays; use 'forget' to erase it)")
+    st.add_argument("--no-read", action="store_true", help="save the choices but do not read anything yet")
+    rf = sub.add_parser("refresh", help="read every connected source and the inbox folder again; only new events are added")
+    rf.add_argument("--only", choices=sorted(SOURCE_KINDS), help="read just this kind of source")
     sub.add_parser("sources", help="list what has been imported")
     sub.add_parser("privacy", help="say what is stored, per source")
     f = sub.add_parser("forget", help="remove a source (or everything) and what was read from it")
@@ -276,16 +292,16 @@ def _forget(conn, args) -> int:
 
 
 def _import(conn, args) -> int:
-    if args.source == "chrome":
-        connector = ChromeHistory(args.path, keep_titles=args.keep_titles, tz=args.tz)
-    elif args.source == "git":
-        connector = GitHistory(args.path, author=args.author, keep_subjects=not args.no_subjects)
-    elif args.source == "ics":
-        connector = IcsCalendar(args.path, keep_titles=not args.no_titles, tz=args.tz)
-    elif args.source == "notes":
-        connector = MarkdownNotes(args.path, keep_titles=not args.no_titles, tz=args.tz)
+    kind = args.source
+    if kind == "chrome":
+        options = dict(keep_titles=args.keep_titles)
+    elif kind == "git":
+        options = dict(author=args.author, keep_subjects=not args.no_subjects)
+    elif kind in ("ics", "notes"):
+        options = dict(keep_titles=not args.no_titles)
     else:
-        connector = MailArchive(args.path, me=args.me, keep_subjects=not args.no_subjects)
+        options = dict(me=args.me, keep_subjects=not args.no_subjects)
+    connector = build_connector(args.source, args.path, tz=args.tz, **options)
     report = import_source(conn, connector, label=args.label)
     print(report.summary())
     for reason, count in report.skip_reasons.items():
@@ -293,6 +309,56 @@ def _import(conn, args) -> int:
     for w in report.warnings:
         print(f"  warning: {w}")
     return 0
+
+
+def _ask_in_terminal(question: str, default: str) -> str:
+    try:
+        answer = input(question)
+        return answer if answer.strip() else default          # Enter alone means the answer shown as the default
+    except EOFError:
+        raise CliError("setup asks questions and needs a terminal: run it there, or add --yes (and --git-root, --notes, --me) to answer without asking") from None
+
+
+def _refresh(conn, args) -> int:
+    settings = get_settings()
+    cfg = load_config(settings.sources_path)
+    if cfg is None:
+        raise CliError(f"nothing is connected yet ({settings.sources_path} does not exist): run 'setup' first")
+    result = refresh(conn, cfg, settings.inbox_dir, args.tz, only=getattr(args, "only", None),
+                     complain=lambda m: print(m, file=sys.stderr))
+    if not result.reports and not result.failures:
+        print(f"nothing to read: no connected sources and nothing in {settings.inbox_dir}. Run 'setup', or drop a .ics or .mbox file in that folder.")
+        return 0
+    print(f"read {len(result.reports)} source(s): {result.inserted} new events, {result.updated} changed"
+          + (f"; {len(result.failures)} could not be read" if result.failures else ""))
+    return 1 if result.failures else 0
+
+
+def _setup(args) -> int:
+    settings = get_settings()
+    if args.show or args.remove is not None:
+        cfg = load_config(settings.sources_path)
+        if cfg is None:
+            raise CliError(f"nothing is connected yet ({settings.sources_path} does not exist)")
+        if args.remove is not None:
+            gone = remove_source(cfg, args.remove)
+            save_config(settings.sources_path, cfg)
+            print(f"disconnected {gone['kind']} {gone.get('label') or gone['path']}. What was read from it stays in the database ('sources', then 'forget N --yes' erases it).")
+            return 0
+        print("\n".join(describe(cfg)) or "no sources connected")
+        print(f"inbox folder: {settings.inbox_dir}")
+        return 0
+    ask = (lambda q, d: d) if args.yes else _ask_in_terminal
+    result = run_setup(settings, ask=ask, git_roots=args.git_root, notes_dirs=args.notes, me=args.me,
+                       keep_titles=False if args.no_titles else None, downloads=Path(args.downloads) if args.downloads else None,
+                       interactive=not args.yes)
+    if args.no_read:
+        return 0
+    if not args.yes and ask("\nRead them now? [Y/n]: ", "y").strip().lower() in ("n", "no"):
+        print("Run 'refresh' whenever you want to read them.")
+        return 0
+    with opened(args) as conn:
+        return _refresh(conn, args)
 
 
 def _load_classes(args) -> Classes:
@@ -764,7 +830,11 @@ def main(argv=None) -> int:
                 return 0
             if args.cmd == "encrypt":
                 return _encrypt(args)
+            if args.cmd == "setup":
+                return _setup(args)
             with opened(args) as conn:
+                if args.cmd == "refresh":
+                    return _refresh(conn, args)
                 if args.cmd == "sources":
                     return _sources(conn)
                 if args.cmd == "privacy":
@@ -792,7 +862,7 @@ def main(argv=None) -> int:
                 else:
                     return _import(conn, args)
             return _serve(snap, args)           # the database is closed (and an encrypted one sealed) before serving
-    except (ConnectorError, VaultError, CliError, NetworkBlocked, ClassRulesError) as e:
+    except (ConnectorError, VaultError, CliError, NetworkBlocked, ClassRulesError, ConnectError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 
