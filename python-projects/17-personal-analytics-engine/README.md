@@ -18,7 +18,9 @@ computer, and turns them into time-use insights, trends and answers. Everything 
 
 ## Video tour
 
-A 3-minute-35-second narrated walkthrough of the web app ([`docs/personal-analytics-tour.mp4`](docs/personal-analytics-tour.mp4), 10.7 MB, 1280x720). It was recorded in a
+[![Click to watch the video tour: the Overview screen of the web app](docs/personal-analytics-tour.jpg)](docs/personal-analytics-tour.mp4)
+
+A 3-minute-35-second narrated walkthrough of the web app (the picture above opens [`docs/personal-analytics-tour.mp4`](docs/personal-analytics-tour.mp4) in GitHub's player; 7.9 MB, 1280x720). It was recorded in a
 scripted headless browser against the running app (`serve`) on the synthetic person (140 days, 5 sources), with a drawn cursor added so the clicks can be followed:
 
 1. Overview: the six numbers against the 28 days before, the day-by-day chart with its table view, and the period set to all the data.
