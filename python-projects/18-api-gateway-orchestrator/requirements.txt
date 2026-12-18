@@ -1,0 +1,10 @@
+fastapi>=0.110
+uvicorn>=0.24
+pydantic>=2.5
+httpx>=0.25
+pyyaml>=6.0
+# optional full stack (docker compose); the gateway falls back to memory + SQLite without them
+redis>=5.0
+sqlalchemy>=2.0
+# tests
+pytest>=7.4
