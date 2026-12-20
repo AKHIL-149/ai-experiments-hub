@@ -16,6 +16,11 @@ from pydantic import BaseModel, Field
 from . import data
 from .chaos import Chaos, ChaosError
 
+def concept(name: str, **kw):
+    """Mark a field with what it means, so another service's differently named field can be matched to it."""
+    return {"json_schema_extra": {"x-concept": name}, **kw}
+
+
 CITY_HELP = "One of the supported cities (see the cities operation), e.g. Lisbon."
 
 
@@ -44,28 +49,28 @@ class Flight(BaseModel):
 
 
 class Hotel(BaseModel):
-    hotel_id: str
-    name: str
-    city: str
-    stars: int
-    rating: float
-    price_per_night_eur: float
-    nights: int
-    total_eur: float
-    check_in: str
+    hotel_id: str = Field(**concept("id"))
+    name: str = Field(**concept("name"))
+    city: str = Field(**concept("city"))
+    stars: int = Field(**concept("stars"))
+    rating: float = Field(**concept("rating"))
+    price_per_night_eur: float = Field(**concept("price_per_night"))
+    nights: int = Field(**concept("nights"))
+    total_eur: float = Field(**concept("total_price"))
+    check_in: str = Field(**concept("start_date"))
 
 
 class Room(BaseModel):
     """The second hotel company says things a little differently."""
-    room_id: str
-    property_name: str
-    location: str
-    star_rating: int
-    guest_score: float
-    nightly_rate: float
-    nights: int
-    stay_total: float
-    arrival: str
+    room_id: str = Field(**concept("id"))
+    property_name: str = Field(**concept("name"))
+    location: str = Field(**concept("city"))
+    star_rating: int = Field(**concept("stars"))
+    guest_score: float = Field(**concept("rating"))
+    nightly_rate: float = Field(**concept("price_per_night"))
+    nights: int = Field(**concept("nights"))
+    stay_total: float = Field(**concept("total_price"))
+    arrival: str = Field(**concept("start_date"))
 
 
 class CityInfo(BaseModel):
@@ -203,10 +208,10 @@ def hotels_a_app(chaos: Chaos) -> FastAPI:
              summary="Search hotels in a city",
              description="Five hotels, cheapest first. Use max_price_per_night_eur to drop expensive ones.",
              openapi_extra={"x-capability": "hotel.search"})
-    async def hotels(city: Annotated[str, Query(description=CITY_HELP)],
-                     check_in: Annotated[str, Query(description="First night, as YYYY-MM-DD")],
-                     nights: Annotated[int, Query(ge=1, le=30, description="How many nights")] = 1,
-                     max_price_per_night_eur: Annotated[float | None, Query(gt=0)] = None):
+    async def hotels(city: Annotated[str, Query(description=CITY_HELP, **concept("city"))],
+                     check_in: Annotated[str, Query(description="First night, as YYYY-MM-DD", **concept("start_date"))],
+                     nights: Annotated[int, Query(ge=1, le=30, description="How many nights", **concept("nights"))] = 1,
+                     max_price_per_night_eur: Annotated[float | None, Query(gt=0, description="Most you will pay a night, in euros", **concept("max_price_per_night"))] = None):
         rows = data.hotels_for(_city(city), _day(check_in, "check_in"), nights, supplier="a")
         if max_price_per_night_eur is not None:
             rows = [r for r in rows if r["price_per_night_eur"] <= max_price_per_night_eur]
@@ -223,10 +228,10 @@ def hotels_b_app(chaos: Chaos) -> FastAPI:
              summary="Find rooms in a city",
              description="Five properties, cheapest first. max_rate drops expensive ones.",
              openapi_extra={"x-capability": "hotel.search"})
-    async def rooms(location: Annotated[str, Query(description=CITY_HELP)],
-                    from_date: Annotated[str, Query(description="Arrival day, as YYYY-MM-DD")],
-                    nights: Annotated[int, Query(ge=1, le=30)] = 1,
-                    max_rate: Annotated[float | None, Query(gt=0)] = None):
+    async def rooms(location: Annotated[str, Query(description=CITY_HELP, **concept("city"))],
+                    from_date: Annotated[str, Query(description="Arrival day, as YYYY-MM-DD", **concept("start_date"))],
+                    nights: Annotated[int, Query(ge=1, le=30, **concept("nights"))] = 1,
+                    max_rate: Annotated[float | None, Query(gt=0, description="Most you will pay a night, in euros", **concept("max_price_per_night"))] = None):
         rows = data.hotels_for(_city(location), _day(from_date, "from_date"), nights, supplier="b")
         out = [{"room_id": r["hotel_id"], "property_name": r["name"], "location": r["city"],
                 "star_rating": r["stars"], "guest_score": r["rating"],
