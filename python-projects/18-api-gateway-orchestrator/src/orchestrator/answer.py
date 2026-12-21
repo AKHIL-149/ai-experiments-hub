@@ -26,6 +26,20 @@ def day(text: str) -> str:
         return str(text)
 
 
+def money(eur: float) -> str:
+    """Small amounts in cents, larger in euros."""
+    return f"{eur * 100:.1f} cents" if eur < 1 else f"{eur:.2f} euros"
+
+
+def ago(seconds: float) -> str:
+    s = int(seconds)
+    if s < 90:
+        return f"{s} second{'s' if s != 1 else ''} ago"
+    if s < 5400:
+        return f"{round(s / 60)} minutes ago"
+    return f"{round(s / 3600)} hours ago"
+
+
 def euros(x) -> str:
     return f"{float(x):,.2f}".rstrip("0").rstrip(".") if float(x) != int(float(x)) else f"{int(float(x)):,}"
 
@@ -49,21 +63,31 @@ class Answer:
     checks: list[Check] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)       # assumptions the planner made
     complete: bool = False                               # every step worked
+    cost: str = ""                                       # what this run cost and what the cache saved (empty if not tracked)
 
     @property
     def text(self) -> str:
         out = [self.headline, *[f"- {l}" for l in self.lines]]
         out += [f"- NOT FOUND: {p}" for p in self.problems]
         out += [f"* {c.message}" for c in self.checks]
+        if self.cost:
+            out.append(f"Cost: {self.cost}")
         out += [f"(Note: {n})" for n in self.notes]
         return "\n".join(out)
 
     def to_dict(self) -> dict:
         return {"question": self.question, "headline": self.headline, "lines": self.lines, "problems": self.problems,
-                "checks": [c.to_dict() for c in self.checks], "notes": self.notes, "complete": self.complete, "text": self.text}
+                "checks": [c.to_dict() for c in self.checks], "notes": self.notes, "complete": self.complete, "cost": self.cost, "text": self.text}
 
 
 def _line(plan_step, run: StepRun) -> str:
+    text = _core(plan_step, run)
+    if run.cache == "stale":
+        text += f" [an earlier answer from {ago(run.age_s)}, because the service did not respond]"
+    return text
+
+
+def _core(plan_step, run: StepRun) -> str:
     n, name = run.normalized, run.name
     a = run.args
     via = f" ({who(run.service)} answered because {who(run.tried[0].split('__')[0])} was not responding)" if run.via_fallback and run.tried else ""
@@ -130,6 +154,21 @@ def _budget_check(plan: Plan, run: RunResult) -> Check | None:
     return Check("budget", False, f"{label}: over budget. {sums} {euros(total)} euros, {euros(round(total - budget, 2))} too much.{note}")
 
 
+def _cost_text(run: RunResult) -> str:
+    spent, saved = run.cost_eur, run.saved_eur
+    hits, shared, stale = run.count("hit"), run.count("shared"), run.count("stale")
+    if not (spent or saved or hits or shared or stale):
+        return ""
+    paid = sum(1 for s in run.steps if s.cost_eur > 0)
+    parts = [f"{money(spent)} for {paid} paid lookup{'s' if paid != 1 else ''}" if paid else "nothing was paid for"]
+    free = hits + shared
+    if free:
+        parts.append(f"{free} answer{'s' if free != 1 else ''} came from the cache or a shared call and saved {money(saved)}")
+    if stale:
+        parts.append(f"{stale} answer{'s were older ones' if stale != 1 else ' was an older one'}, used because the service did not respond")
+    return "; ".join(parts) + "."
+
+
 def build_answer(plan: Plan, run: RunResult) -> Answer:
     if run.refused:
         return Answer(plan.question, "I did not run this plan because it did not pass the checks.", problems=list(run.problems))
@@ -148,6 +187,7 @@ def build_answer(plan: Plan, run: RunResult) -> Answer:
     shown = plan.constraints.get("display_currency")
     if shown and not any(s.name == "currency.convert" for s in run.steps) and any(s.name == "hotel.search" for s in run.steps):
         ans.checks.append(Check("display_currency", None, f"Prices are in euros; I could not convert them to {shown}."))
+    ans.cost = _cost_text(run)
     total = len(run.steps)
     ans.headline = (f"Here is what I found ({total} lookup{'s' if total != 1 else ''}, all worked)." if run.ok else
                     f"Here is what I found ({len(ok)} of {total} lookups worked)." if ok else

@@ -195,3 +195,43 @@ def test_exactly_four_events_need_no_more_line_and_a_single_lookup_is_singular(c
 
 def test_a_service_name_without_a_nickname_reads_as_words():
     assert who("hotels_c") == "hotels c" and who("") == "a service"
+
+
+def test_money_and_time_words():
+    from src.orchestrator.answer import ago, money
+    assert money(0) == "0.0 cents" and money(0.0204) == "2.0 cents" and money(0.999) == "99.9 cents" and money(1) == "1.00 euros" and money(12.345) == "12.35 euros"
+    assert ago(0) == "0 seconds ago" and ago(1) == "1 second ago" and ago(89) == "89 seconds ago" and ago(90) == "2 minutes ago"
+    assert ago(5399) == "90 minutes ago" and ago(5400) == "2 hours ago" and ago(7200) == "2 hours ago"
+
+
+def cached_answer(catalog, caches, costs=(0.0, 0.0), saved=0.0, ages=0.0):
+    """An answer for a plan of weather steps whose results claim to come from the cache in the given ways."""
+    steps = [Step(f"s{i + 1}", "weather.forecast", {"city": "Rome", "date": f"2027-05-1{i}"}) for i in range(len(caches))]
+    out = iter(zip(caches, costs))
+
+    def handler(n, a):
+        c, cost = next(out)
+        r = good(n, a)
+        r.cache, r.cost_eur, r.saved_eur, r.age_s = c, cost, (0.01 if c in ("hit", "shared") else 0.0), ages
+        return r
+    p = Plan("q", steps)
+    run = asyncio.run(Orchestrator(FakeGateway(catalog, handler), max_parallel=1).run(p))
+    return build_answer(p, run)
+
+
+def test_the_cost_line_in_each_situation(catalog):
+    assert cached_answer(catalog, [None, None]).cost == ""
+    a = cached_answer(catalog, ["miss", "miss"], costs=(0.01, 0.002))
+    assert a.cost == "1.2 cents for 2 paid lookups." and a.text.splitlines()[-1] == "Cost: 1.2 cents for 2 paid lookups."
+    assert cached_answer(catalog, ["miss"], costs=(0.01,)).cost == "1.0 cents for 1 paid lookup."
+    assert cached_answer(catalog, ["hit"]).cost == "nothing was paid for; 1 answer came from the cache or a shared call and saved 1.0 cents."
+    a = cached_answer(catalog, ["hit", "shared", "miss"], costs=(0, 0, 0.01))
+    assert a.cost == "1.0 cents for 1 paid lookup; 2 answers came from the cache or a shared call and saved 2.0 cents."
+    assert cached_answer(catalog, ["stale"]).cost == "nothing was paid for; 1 answer was an older one, used because the service did not respond."
+    assert "2 answers were older ones" in cached_answer(catalog, ["stale", "stale"]).cost
+
+
+def test_an_older_answer_is_marked_on_its_line(catalog):
+    a = cached_answer(catalog, ["stale"], ages=300)
+    assert a.lines[0].endswith("[an earlier answer from 5 minutes ago, because the service did not respond]")
+    assert "an earlier answer" not in cached_answer(catalog, ["hit"], ages=300).lines[0]

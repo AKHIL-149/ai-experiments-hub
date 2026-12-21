@@ -8,10 +8,10 @@ flights, hotels, currency and events, from six different services. The gateway i
 place you ask, and the side panel shows the work behind the answer: which services it called,
 which call failed, what it retried, what came from the cache, what it cost.
 
-**Status: steps 1 to 4 of 8 are built** (the pretend services and OpenAPI reader; the gateway core with retries,
+**Status: steps 1 to 5 of 8 are built** (the pretend services and OpenAPI reader; the gateway core with retries,
 limits, circuit breaker and fallback; the planner that turns a question into a checked plan; the orchestrator that
-runs a plan and puts the results into one answer). There is no cache or cost tracking yet (step 5) and no web page
-yet (step 7): `python -m src.orchestrator` shows the whole path in the terminal.
+runs a plan and puts the results into one answer; the cache and cost counter). There is no web page yet (step 7):
+`python -m src.orchestrator` and `python -m src.cache` show the path in the terminal.
 
 | Step | What | State |
 |---|---|---|
@@ -19,7 +19,7 @@ yet (step 7): `python -m src.orchestrator` shows the whole path in the terminal.
 | 2 | Gateway core: argument checks, timeouts, retries with back-off, per-service rate limits and circuit breaker, copies of a service, fallback to another service that does the same job | done |
 | 3 | Planner: a question becomes an ordered plan of API calls (function calling; local model or a fixed rule-based planner) | done |
 | 4 | Orchestration: run the plan, independent calls in parallel, combine the results | done |
-| 5 | Cache and cost: cache rules per service, cost per call, "how much did this save" | |
+| 5 | Cache and cost: cache rules per job, cost per call, "how much did this save"; memory by default, Redis if you have it | done |
 | 6 | GraphQL layer over the REST services; mock-API generation from a spec | |
 | 7 | Web app with a live timeline, a "break the hotel service" button and an "ask again" button | |
 | 8 | Evaluation on questions not used while building, a narrated video tour, optional hosted demo | |
@@ -176,6 +176,40 @@ dates, and one hidden-instruction question. `python -m src.planner.evaluate --pl
 answers and the conversion still works), and both hotel companies broken (weather and events still come, the
 conversion is skipped, the budget says it cannot be checked).
 
+## Cache and cost (step 5)
+
+`CachedGateway(gateway, store)` wraps the gateway and looks the same to the orchestrator, so nothing else changed.
+
+- **What is remembered, and for how long, is a rule per job**: weather 1 hour, flights 15 minutes, hotels 10 minutes,
+  events and exchange rates 1 hour. A job with no rule is never cached. The key is the job and its values, not the
+  service, so an answer that RoomFinder gave is reused for a later question that StayWell would have answered.
+- **A fresh remembered answer costs nothing and takes no time** (a "hit"). In the story the same question takes
+  311 ms and costs 2.0 cents the first time, and 1 ms and nothing the second time.
+- **Identical calls at the same moment share one real call.** Two steps (or two questions) asking the same thing
+  while it is in flight wait for the one answer; the others are "shared" and free.
+- **An older answer can stand in when a service is down.** If the service fails for its own reasons (not because
+  the request was wrong) and a remembered answer is still within 6 hours of its lifetime, that answer is returned,
+  marked "stale", and the final answer says so: "[an earlier answer from 2 minutes ago, because the service did
+  not respond]". It never counts as a saving.
+- **"Ask again, fresh"** (`run(plan, fresh=True)`) skips remembered answers and asks the services again; the old
+  answer is still kept as the rescue if they fail.
+- **Cost.** Each service has an invented price per request (weather 0.2 cents, flights 1.5, StayWell 1.0, RoomFinder
+  0.8, currency 0.1, events 0.3). A request is paid for when a service really answered it; server errors, timeouts,
+  refused connections and the gateway's own refusals are not charged. Every step reports what it cost and what it
+  saved, the run adds them up, the answer ends with a line such as "Cost: nothing was paid for; 6 answers came from
+  the cache or a shared call and saved 2.0 cents", and a running ledger keeps requests, spend, savings, hit rate and
+  a per-service breakdown.
+- **Memory first, Redis if you have it.** The default store is in memory (500 answers, oldest unused leaves first).
+  Give `open_store("redis://127.0.0.1:6379/0")` an address and it uses Redis, so several gateways share answers;
+  if Redis is not installed or does not answer within a second it says so and uses memory, so the demo always works.
+  The Redis store keeps only JSON, only under its own `gw:` prefix, and clearing removes only those keys. A
+  store that fails mid-run is counted and treated as a miss; a call never fails because of the cache. Entries read
+  from a shared store are shape-checked before they are trusted.
+
+`python -m src.cache` asks one trip question five times: first time (everything paid), again (nothing paid), a
+different question about the same weekend (shared lookups free), hotel answers expired with both companies down
+(older answer used and labelled), and "ask again, fresh".
+
 ## Try it
 
 ```bash
@@ -185,7 +219,9 @@ python -m src.world             # run all six on this computer only (127.0.0.1);
 python -m src.gateway           # the gateway story, in plain words (about 4 seconds)
 python -m src.planner.evaluate  # score the rule planner on the development questions
 python -m src.orchestrator      # question -> plan -> parallel run -> answer, healthy and with hotels broken
-python -m pytest                # 609 tests, about 14 seconds
+python -m src.cache             # the same, asked five times: what is paid, what is remembered, what stands in
+python -m pytest                # 697 tests, about 18 seconds
+python -m pytest -m redis       # one more, only if a Redis server is running on 127.0.0.1:6379 (uses database 15)
 ```
 
 Then, for example:
@@ -197,7 +233,7 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
 
 ## Verification
 
-- 609 tests (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4; one more needs the real model and is skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
+- 697 tests (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
   flights and hotels sorted, totals match nights); every service, including bad input
   (unknown city, bad date, zero or 31 nights); every failure mode and its limits (including a
   rate limit of zero); the reader on good and hostile specs; the catalog; the runner starting
@@ -239,6 +275,17 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
   that could not matter (an extra cancellation clause, a condition on storing results, a breaker setting in the story),
   removed.
 
+- **Step 5 (cache and cost):** 88 tests: both stores (expiry to the exact moment, oldest-unused eviction, size limits, a
+  fake Redis that fails like the real one, falling back when Redis is missing or silent), keys (order and spelling),
+  every cache outcome (hit, miss, shared, stale, fresh), which failures an older answer may cover, damaged and
+  foreign entries, a failing store, who pays for what in a fallback, the cost line in every situation, and the whole
+  path against the real pretend services. **Break-test: 84 deliberate bugs, all caught.** The first pass caught 68;
+  of the 16 that got through, 15 were test gaps (now closed: for example damaged cache entries were never
+  actually tried as hits, a Redis lifetime under a millisecond became 0, and clearing sent an empty delete) and 1 was
+  redundant code (a sort made redundant by another, removed). **Checked against a real Redis server** (the one
+  running on this computer, database 15, own key prefix, cleaned up afterwards): the cache works, and a second gateway
+  sharing it sees the first one's answers.
+
 ## Layout
 
 ```
@@ -252,8 +299,10 @@ src/planner/    plan.py (plan, step, reference), facts.py (dates, nights, budget
                 llm.py (model planner, Ollama client), evaluate.py (the scorer)
 src/orchestrator/ run.py (the run), refs.py (reading a value from an earlier step), answer.py (the one answer,
                 the budget check), story.py (the walk-through)
+src/cache/        store.py (memory and Redis stores), policy.py (lifetimes, prices, keys), gateway.py (the wrapper),
+                ledger.py (running totals), story.py
 eval/           dev_questions.json (41 questions with the right answers)
-tests/          609 tests (gwkit.py: fake clock and scripted fake service)
+tests/          697 tests (gwkit.py: fake clock and scripted fake service)
 ```
 
 ## Limits (so far)
@@ -273,4 +322,10 @@ tests/          609 tests (gwkit.py: fake clock and scripted fake service)
 - The answer is a fixed-wording summary, not prose written by a model; it cannot say anything the services did not return,
   and it does not rank or recommend beyond "cheapest".
 - A flight's price is not scaled by the number of travellers and the budget check counts one stay per city; both are simplifications.
-- Nothing is cached yet, so asking again calls every service again (step 5).
+- The prices are invented, and a hotel search costs the same however many hotels it returns. The saving shown is what the
+  call would have cost at those prices, not a measured bill.
+- The cache is keyed by the exact values asked ("Rome" and "rome" are two keys), and a remembered answer is up to its
+  lifetime old by design; "fresh" is how you ask for a new one. Only jobs with a rule are cached; plain named operations
+  are counted but not cached.
+- Hit rate and savings are kept per gateway process (and reset when it restarts); only the cached answers themselves
+  are shared through Redis.

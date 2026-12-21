@@ -37,13 +37,18 @@ class StepRun:
     elapsed_s: float = 0.0
     normalized: Any = None
     data: Any = None
+    cache: str | None = None                       # hit | miss | stale | shared (None: not cached)
+    cost_eur: float = 0.0
+    saved_eur: float = 0.0
+    age_s: float = 0.0
 
     def to_dict(self) -> dict:
         return {"id": self.id, "name": self.name, "why": self.why, "status": self.status, "args": self.args,
                 "from_refs": self.from_refs, "service": self.service, "kind": self.kind, "message": self.message,
                 "via_fallback": self.via_fallback, "retries": self.retries, "tried": self.tried,
                 "attempts": self.attempts, "started_s": round(self.started_s, 4), "elapsed_s": round(self.elapsed_s, 4),
-                "normalized": self.normalized}
+                "normalized": self.normalized, "cache": self.cache,
+                "cost_eur": round(self.cost_eur, 6), "saved_eur": round(self.saved_eur, 6), "age_s": round(self.age_s, 1)}
 
 
 @dataclass
@@ -62,12 +67,25 @@ class RunResult:
     def ok(self) -> bool:
         return not self.refused and bool(self.steps) and all(s.status == OK for s in self.steps)
 
+    @property
+    def cost_eur(self) -> float:
+        return sum(s.cost_eur for s in self.steps)
+
+    @property
+    def saved_eur(self) -> float:
+        return sum(s.saved_eur for s in self.steps)
+
+    def count(self, cache: str) -> int:
+        return sum(1 for s in self.steps if s.cache == cache)
+
     def get(self, step_id: str) -> StepRun | None:
         return next((s for s in self.steps if s.id == step_id), None)
 
     def to_dict(self) -> dict:
         return {"ok": self.ok, "refused": self.refused, "problems": self.problems, "elapsed_s": round(self.elapsed_s, 4),
-                "peak_parallel": self.peak_parallel, "steps": [s.to_dict() for s in self.steps]}
+                "peak_parallel": self.peak_parallel, "cost_eur": round(self.cost_eur, 6),
+                "saved_eur": round(self.saved_eur, 6), "cache": {k: self.count(k) for k in ("hit", "miss", "stale", "shared")},
+                "steps": [s.to_dict() for s in self.steps]}
 
 
 class Orchestrator:
@@ -87,7 +105,8 @@ class Orchestrator:
             except Exception:          # a broken listener must never break a run
                 pass
 
-    async def run(self, plan: Plan, today=None) -> RunResult:
+    async def run(self, plan: Plan, today=None, *, fresh: bool = False) -> RunResult:
+        """Run a plan. `fresh=True` skips remembered answers (when the gateway can) and asks the services again."""
         problems = validate_plan(plan, self.gateway.catalog, today=today)     # a plan is untrusted until checked
         if problems:
             return RunResult(plan, problems=problems)
@@ -102,14 +121,14 @@ class Orchestrator:
             try:
                 for dep in {r.step for r in step.refs()}:
                     await done[dep].wait()
-                await self._one(step, runs, outputs, gate, live, t0)
+                await self._one(step, runs, outputs, gate, live, t0, fresh)
             finally:
                 done[step.id].set()
 
         await asyncio.gather(*(work(s) for s in plan.steps))
         return RunResult(plan, [runs[s.id] for s in plan.steps], self.clock() - t0, live["peak"])
 
-    async def _one(self, step: Step, runs: dict, outputs: dict, gate: asyncio.Semaphore, live: dict, t0: float) -> None:
+    async def _one(self, step: Step, runs: dict, outputs: dict, gate: asyncio.Semaphore, live: dict, t0: float, fresh: bool = False) -> None:
         run = runs[step.id]
         try:
             blocked = [r.step for r in step.refs() if runs[r.step].status != OK]
@@ -137,7 +156,8 @@ class Orchestrator:
                 live["peak"] = max(live["peak"], live["now"])
                 self._emit(event="start", step=step.id, name=step.name, why=step.why, t=round(run.started_s, 4))
                 try:
-                    call = (self.gateway.call_capability(step.name, args) if step.kind == "capability"
+                    extra = {"fresh": True} if fresh and getattr(self.gateway, "supports_fresh", False) else {}
+                    call = (self.gateway.call_capability(step.name, args, **extra) if step.kind == "capability"
                            else self.gateway.call(step.name, args))
                     res: CallResult = await asyncio.wait_for(call, remaining)
                 except asyncio.TimeoutError:
@@ -158,6 +178,7 @@ class Orchestrator:
         run.via_fallback, run.retries, run.tried = res.via_fallback, res.retries, list(res.tried)
         run.attempts = [a.to_dict() for a in res.attempts]
         run.normalized, run.data = res.normalized, res.data
+        run.cache, run.cost_eur, run.saved_eur, run.age_s = res.cache, res.cost_eur, res.saved_eur, res.age_s
         if res.normalized is None and res.ok:                     # a plain operation call has no shared-name form
             run.normalized = res.data
 

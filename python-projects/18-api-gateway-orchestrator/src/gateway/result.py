@@ -55,6 +55,10 @@ class CallResult:
     tried: list[str] = field(default_factory=list)   # operations tried, in order
     via_fallback: bool = False
     elapsed_s: float = 0.0
+    cache: str | None = None              # None (not cached), "miss", "hit", "stale" (older answer, service down), "shared"
+    cost_eur: float = 0.0                 # what the requests actually sent to services cost
+    saved_eur: float = 0.0                # what a cache hit or a shared call did not have to spend
+    age_s: float = 0.0                    # how old a cached answer is
 
     @property
     def retries(self) -> int:
@@ -64,4 +68,6 @@ class CallResult:
         return {"ok": self.ok, "tool": self.tool, "service": self.service, "kind": self.kind,
                 "status": self.status, "message": self.message, "tried": self.tried,
                 "via_fallback": self.via_fallback, "retries": self.retries,
-                "elapsed_s": round(self.elapsed_s, 4), "attempts": [a.to_dict() for a in self.attempts]}
+                "elapsed_s": round(self.elapsed_s, 4), "cache": self.cache,
+                "cost_eur": round(self.cost_eur, 6), "saved_eur": round(self.saved_eur, 6), "age_s": round(self.age_s, 3),
+                "attempts": [a.to_dict() for a in self.attempts]}
