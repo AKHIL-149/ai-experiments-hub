@@ -8,10 +8,10 @@ flights, hotels, currency and events, from six different services. The gateway i
 place you ask, and the side panel shows the work behind the answer: which services it called,
 which call failed, what it retried, what came from the cache, what it cost.
 
-**Status: steps 1 to 5 of 8 are built** (the pretend services and OpenAPI reader; the gateway core with retries,
+**Status: steps 1 to 6 of 8 are built** (the pretend services and OpenAPI reader; the gateway core with retries,
 limits, circuit breaker and fallback; the planner that turns a question into a checked plan; the orchestrator that
-runs a plan and puts the results into one answer; the cache and cost counter). There is no web page yet (step 7):
-`python -m src.orchestrator` and `python -m src.cache` show the path in the terminal.
+runs a plan and puts the results into one answer; the cache and cost counter; the GraphQL layer and the mock-service generator). There is no web page yet (step 7):
+`python -m src.orchestrator`, `python -m src.cache` and `python -m src.graphql_layer` show the path in the terminal.
 
 | Step | What | State |
 |---|---|---|
@@ -20,7 +20,7 @@ runs a plan and puts the results into one answer; the cache and cost counter). T
 | 3 | Planner: a question becomes an ordered plan of API calls (function calling; local model or a fixed rule-based planner) | done |
 | 4 | Orchestration: run the plan, independent calls in parallel, combine the results | done |
 | 5 | Cache and cost: cache rules per job, cost per call, "how much did this save"; memory by default, Redis if you have it | done |
-| 6 | GraphQL layer over the REST services; mock-API generation from a spec | |
+| 6 | GraphQL layer over the REST services; mock-API generation from a spec | done |
 | 7 | Web app with a live timeline, a "break the hotel service" button and an "ask again" button | |
 | 8 | Evaluation on questions not used while building, a narrated video tour, optional hosted demo | |
 
@@ -210,6 +210,37 @@ conversion is skipped, the budget says it cannot be checked).
 different question about the same weekend (shared lookups free), hotel answers expired with both companies down
 (older answer used and labelled), and "ask again, fresh".
 
+## GraphQL and mock services (step 6)
+
+**GraphQL layer** (`src/graphql_layer/`). One door for people who would rather ask for exactly the fields they want.
+The schema is built from the catalog, with one query field per *job* and not per service: `hotelSearch` covers both hotel
+companies, arguments and result fields are named by meaning (`startDate`, `pricePerNight`), and a query can ask for
+weather, hotels and events at once (they run at the same time). It is read-only (no mutations). Two more fields
+exist: `services` (what is behind the gateway) and `ask(question: ...)`, which sends a plain-English question through
+the planner and orchestrator and returns the same answer, steps and cost as before.
+
+Every answer carries `extensions.gateway`: each call made, which service answered, whether it came from the cache,
+whether a fallback was used, retries, cost and savings. A service that fails makes one plain error with its `kind`
+and the path of the field; the other fields still answer (list fields are nullable for that reason). Unexpected
+failures are shown as a generic message, never as internal detail. A query is refused before any call is made if it
+is longer than 4000 characters, nested more than 6 levels, asks for more than 8 things at once or more than 120 fields
+in total (fragments are followed, introspection is allowed). `create_app(layer)` serves it as `POST /graphql` plus
+`GET /graphql/schema`.
+
+**Mock services** (`src/mockgen/`). `build_mock_app(spec)` turns any OpenAPI spec into a working pretend service: the
+spec is read by the same untrusted-input reader, each operation becomes a route that checks the request the way the spec
+says (missing or badly typed values are refused with 422, unknown parameters too), and the answer is invented data that
+fits the response schema (types, ranges, lengths, enums, formats, `allOf`/`oneOf`). The same request always gets the same
+answer, and values you asked for (a city, a date) are echoed into fields that mean the same thing. The mock serves its own
+spec and has the same switchable failures as the pretend world, so the gateway can connect to it like a real service.
+`python -m src.mockgen spec.yaml --port 9200` serves one (this computer only), and `python -m src.mockgen --contract`
+checks that a mock made from each of the six pretend services' specs answers with the same *shape* as the real one
+(8 of 8 operations do).
+
+`python -m src.graphql_layer` tells it in six moments: three jobs in one request, the same again (nothing paid), StayWell
+down (RoomFinder answers, and the extension says so), things it refuses, a plain-English question through the same door,
+and the same query against a gateway connected only to mocks.
+
 ## Try it
 
 ```bash
@@ -220,7 +251,9 @@ python -m src.gateway           # the gateway story, in plain words (about 4 sec
 python -m src.planner.evaluate  # score the rule planner on the development questions
 python -m src.orchestrator      # question -> plan -> parallel run -> answer, healthy and with hotels broken
 python -m src.cache             # the same, asked five times: what is paid, what is remembered, what stands in
-python -m pytest                # 697 tests, about 18 seconds
+python -m src.graphql_layer     # GraphQL over the services, and the same query against mocks
+python -m src.mockgen --contract  # do invented answers have the real answers' shape?
+python -m pytest                # 869 tests, about 22 seconds
 python -m pytest -m redis       # one more, only if a Redis server is running on 127.0.0.1:6379 (uses database 15)
 ```
 
@@ -233,7 +266,7 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
 
 ## Verification
 
-- 697 tests (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
+- 869 tests (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5, 172 for step 6; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
   flights and hotels sorted, totals match nights); every service, including bad input
   (unknown city, bad date, zero or 31 nights); every failure mode and its limits (including a
   rate limit of zero); the reader on good and hostile specs; the catalog; the runner starting
@@ -286,6 +319,19 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
   running on this computer, database 15, own key prefix, cleaned up afterwards): the cache works, and a second gateway
   sharing it sees the first one's answers.
 
+- **Step 6 (GraphQL and mocks):** 172 tests: names, schema shape (one field per job, meaning-based names, no mutations), running
+  queries (arguments, aliases, variables, parallel root fields, costs, fallback and failures in the extensions, hidden surprises),
+  every limit at its exact edge, the built-in fields, `ask`, the web endpoint, and the real pretend services; for the generator,
+  values fitting 30+ kinds of schema, repeatability, number and string edge cases, the mock service (validation, echo, status
+  codes, bodies, chaos switch, unsafe specs) and the contract check. **Break-test: 180 deliberate bugs planted in the new code,
+  177 applicable at first, 115 caught by the first tests.** The rest were test gaps (now closed, for example the schema never got
+  queried by its shared field names, `exclusiveMaximum: false` was read as 0, and an optional request body was refused) and 7
+  pieces of code that could not matter (removed; some bugs planted there no longer apply, so 168 apply in the final run). All but 3 of those
+  168 now caught; the 3 left change nothing a caller can see (a counter
+  adjusted after its limit check, a status comparison whose other half is checked next, and a deprecated-operation filter
+  whose absence is hidden by an earlier one). Found and fixed: `startDate` became `startdate`, a query with a failing service
+  nulled every other field, `minItems: 50` was not capped, and unique arrays came back short.
+
 ## Layout
 
 ```
@@ -301,8 +347,11 @@ src/orchestrator/ run.py (the run), refs.py (reading a value from an earlier ste
                 the budget check), story.py (the walk-through)
 src/cache/        store.py (memory and Redis stores), policy.py (lifetimes, prices, keys), gateway.py (the wrapper),
                 ledger.py (running totals), story.py
+src/graphql_layer/ schema.py (catalog to GraphQL), layer.py (running queries, ask, services), limits.py,
+                app.py (POST /graphql), story.py
+src/mockgen/    generate.py (data from a schema), app.py (a service from a spec), contract.py (same shape as real?)
 eval/           dev_questions.json (41 questions with the right answers)
-tests/          697 tests (gwkit.py: fake clock and scripted fake service)
+tests/          869 tests (gwkit.py: fake clock and scripted fake service)
 ```
 
 ## Limits (so far)
@@ -329,3 +378,8 @@ tests/          697 tests (gwkit.py: fake clock and scripted fake service)
   are counted but not cached.
 - Hit rate and savings are kept per gateway process (and reset when it restarts); only the cached answers themselves
   are shared through Redis.
+- GraphQL is read-only and has no subscriptions; it is as good as the jobs (capabilities) the specs declare. Operations with no
+  `x-capability` are not exposed. Introspection depth is not limited (its size is, by the field and length caps).
+- Mock data is invented and plausible only in shape: a weather mock can say 465 degrees, and it never refers to its own earlier
+  answers (no state, so a POST then a GET does not agree). Examples in a spec are dropped by the reader, so `default` is what
+  mocks use. The contract check compares shapes, not values, and only for read-only GET operations with a sample question.
