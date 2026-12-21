@@ -92,6 +92,11 @@ def create_app(demo: Demo | None = None, dist: Path | None = DIST) -> FastAPI:
             raise HTTPException(422, detail="Say which mode: ok, slow, error, flaky or rate_limit.")
         return demo.set_service(name, mode, **allowed)
 
+    @app.post("/api/services/{name}/source")
+    async def source(name: str, request: Request):
+        body = await _json_body(request)
+        return await demo.set_source(name, body.get("source"))
+
     @app.post("/api/dials")
     async def dials(request: Request):
         body = await _json_body(request)

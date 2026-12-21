@@ -28,6 +28,7 @@ const post = (path, data) =>
 
 export const getState = () => json("/api/state");
 export const setService = (name, mode, extra = {}) => post(`/api/services/${encodeURIComponent(name)}`, { mode, ...extra });
+export const setSource = (name, source) => post(`/api/services/${encodeURIComponent(name)}/source`, { source });
 export const setDials = (dials) => post("/api/dials", dials);
 export const clearCache = () => post("/api/clear-cache");
 export const resetAll = () => post("/api/reset");

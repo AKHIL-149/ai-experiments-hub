@@ -8,7 +8,7 @@ export const MODES = [
   { key: "rate_limit", label: "Overloaded", body: { mode: "rate_limit", limit: 0, window_s: 60 } },
 ];
 
-export default function Dials({ state, onService, onDials, onClearCache, onReset, busy }) {
+export default function Dials({ state, onService, onSource, onDials, onClearCache, onReset, busy }) {
   const services = state.services;
   const hotels = services.filter((s) => s.name.startsWith("hotels_"));
   const hotelsBroken = hotels.length > 0 && hotels.every((s) => s.mode === "error");
@@ -30,6 +30,8 @@ export default function Dials({ state, onService, onDials, onClearCache, onReset
       <p className="note">StayWell is the first choice for hotels; RoomFinder is the backup. Break StayWell and ask again.</p>
 
       <h3>The services</h3>
+      <p className="note">Weather, exchange rates and holidays can use real public data (no account needed); flights and hotels have no free
+        real source, so their data is invented. Real data comes from the internet, so it cannot be told to fail on cue: use the Broken button for that.</p>
       <ul className="services">
         {services.map((s) => (
           <li key={s.name} data-testid={`service-${s.name}`}>
@@ -37,6 +39,17 @@ export default function Dials({ state, onService, onDials, onClearCache, onReset
               <strong>{s.title}</strong>
               {s.breaker !== "closed" && <span className="badge warn">circuit {s.breaker}</span>}
               <span className="note">{s.calls} calls</span>
+            </div>
+            <div className="source">
+              <span className={`badge ${s.source === "live" ? "live" : ""}`}>{s.source === "live" ? `Real data · ${s.provider}` : "Invented data"}</span>
+              {s.can_live && (
+                <div className="seg small" role="group" aria-label={`${s.title} data source`}>
+                  {[["live", "Real"], ["pretend", "Invented"]].map(([key, label]) => (
+                    <button key={key} type="button" aria-pressed={s.source === key} className={s.source === key ? "on" : ""}
+                      disabled={busy} onClick={() => s.source !== key && onSource(s.name, key)}>{label}</button>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="seg" role="group" aria-label={`${s.title} condition`}>
               {MODES.map((m) => (

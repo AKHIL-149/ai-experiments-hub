@@ -7,7 +7,8 @@ const enc = new TextEncoder();
 const SERVICES = [
   ["weather", "Sunny Weather"], ["flights", "SkyScanner Lite"], ["hotels_a", "StayWell hotels"], ["hotels_b", "RoomFinder hotels"],
   ["currency", "Currency desk"], ["events", "City events"],
-].map(([name, title]) => ({ name, title, mode: "ok", status: 503, delay_s: 0, calls: 0, injected: 0, breaker: "closed", price_eur: 0.01, capabilities: [] }));
+].map(([name, title]) => ({ name, title, source: ["weather", "currency", "events"].includes(name) ? "live" : "pretend",
+  can_live: ["weather", "currency", "events"].includes(name), provider: ["weather", "currency", "events"].includes(name) ? "Provider " + name : null, mode: "ok", status: 503, delay_s: 0, calls: 0, injected: 0, breaker: "closed", price_eur: 0.01, capabilities: [] }));
 
 const LEDGER = { requests: 0, spent_eur: 0, saved_eur: 0, hits: 0, misses: 0, stale: 0, shared: 0, hit_rate: 0, entries: 0, store: "memory", per_service: {} };
 
@@ -46,6 +47,11 @@ function install({ askEvents = [PLAN, { type: "event", event: "start", step: "s1
     calls.push({ url, method: init.method || "GET", body });
     if (url === "/api/state") return { ok: true, json: async () => state };
     if (url === "/api/ask") return stream(askEvents);
+    if (url.endsWith("/source")) {
+      const name = decodeURIComponent(url.split("/")[3]);
+      state = { ...state, services: state.services.map((s) => (s.name === name ? { ...s, source: body.source } : s)) };
+      return { ok: true, json: async () => ({}) };
+    }
     if (url.startsWith("/api/services/")) {
       const name = decodeURIComponent(url.split("/").pop());
       state = { ...state, services: state.services.map((s) => (s.name === name ? { ...s, mode: body.mode } : s)) };
@@ -381,5 +387,39 @@ describe("gaps", () => {
     await waitFor(() => expect(signal).toBeDefined());
     unmount();
     expect(signal.aborted).toBe(true);
+  });
+});
+
+describe("real or invented data", () => {
+  it("says which services use real data and which are invented", async () => {
+    install();
+    await ready();
+    const weather = within(screen.getByTestId("service-weather"));
+    expect(weather.getByText("Real data · Provider weather")).toBeInTheDocument();
+    expect(within(screen.getByTestId("service-flights")).getByText("Invented data")).toBeInTheDocument();
+    expect(within(screen.getByTestId("service-flights")).queryByRole("group", { name: /data source/ })).toBeNull();
+    expect(weather.getByRole("button", { name: "Real" })).toHaveAttribute("aria-pressed", "true");
+    expect(weather.getByRole("button", { name: "Invented" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("switches a service to invented data and back", async () => {
+    install();
+    await ready();
+    const weather = within(screen.getByTestId("service-weather"));
+    await userEvent.click(weather.getByRole("button", { name: "Invented" }));
+    await waitFor(() => expect(calls.find((c) => c.url === "/api/services/weather/source")?.body).toEqual({ source: "pretend" }));
+    expect(await weather.findByText("Invented data")).toBeInTheDocument();
+    expect(weather.getByRole("button", { name: "Invented" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(weather.getByRole("button", { name: "Invented" }));      // already invented: no request
+    expect(calls.filter((c) => c.url === "/api/services/weather/source")).toHaveLength(1);
+    await userEvent.click(weather.getByRole("button", { name: "Real" }));
+    await waitFor(() => expect(calls.filter((c) => c.url === "/api/services/weather/source").at(-1).body).toEqual({ source: "live" }));
+    expect(await weather.findByText("Real data · Provider weather")).toBeInTheDocument();
+  });
+
+  it("explains why real data cannot be told to fail", async () => {
+    install();
+    await ready();
+    expect(screen.getByText(/flights and hotels have no free real source/)).toBeInTheDocument();
   });
 });

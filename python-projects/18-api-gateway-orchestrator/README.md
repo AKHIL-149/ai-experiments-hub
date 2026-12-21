@@ -242,6 +242,36 @@ checks that a mock made from each of the six pretend services' specs answers wit
 down (RoomFinder answers, and the extension says so), things it refuses, a plain-English question through the same door,
 and the same query against a gateway connected only to mocks.
 
+## Real data (added after step 7)
+
+The pretend world is good for repeatable tests and for the "break the hotel service" demo, but its weather, rates and events are
+invented. Three of the six services can now answer from **real public data**, through the same gateway, planner, cache and page
+(each has the same paths, fields and `x-capability` tags as its invented twin, which a test checks), and they are the default:
+
+| Job | Real source | Notes |
+|---|---|---|
+| Weather | [Open-Meteo](https://open-meteo.com) | real forecasts, today up to 16 days ahead; earlier or later days are refused in plain words |
+| Currency | [Frankfurter](https://frankfurter.dev) (European Central Bank daily rates) | same six currencies |
+| Events | [Nager.Date](https://date.nager.at) public holidays | holidays only, not a what's-on guide; the category says "public holiday" |
+
+Flights and the two hotel companies have no free public API, so they **stay invented, and the page says so** next to each service
+("Real data · Open-Meteo" or "Invented data"). Every real service has a **Real / Invented** switch (switching forgets remembered
+answers, so a real answer is never served as an invented one); *Reset everything* puts the defaults back.
+
+What leaves this computer: only read-only `GET` requests with a city's coordinates from a fixed list, a parsed date, a year and
+country code, or a currency code. Never the question, never anything about the person asking, no account or key. The three addresses
+are constants; what a person types cannot change where a request goes (tested with `&`, `../`, full URLs); redirects are not followed;
+answers are size-limited (1 MB), shape-checked before use (a missing or silly number is an error, never a wrong answer) and every
+failure (timeout, no network, 429, 5xx, redirect, not JSON) becomes a plain message naming the provider, which the orchestrator treats
+like any failed step. The **Broken / Slow / Flaky / Overloaded** buttons still work on a real service because they sit in front of it
+(a broken real service makes no outside call), and the network-delay slider only slows the invented ones (the real network is slow enough).
+
+Honest limits: the *cost* column uses the same invented price list for every service, real or not (the real ones are free); the planner
+only knows eight cities; real services can fail or be rate-limited for reasons nobody planned (that is what the retries are for);
+tests use a stand-in for the outside so they never need the internet, and one test (`pytest -m live`, not run by default) calls the
+real three. `python -m src.webapp` needs the internet for the real services; without it those steps fail with "could not be reached"
+and the Invented switch keeps the demo usable offline.
+
 ## The web page (step 7)
 
 `python -m src.webapp` serves the page and its API on this computer only (127.0.0.1:8018). Three panels:
@@ -280,8 +310,9 @@ python -m src.cache             # the same, asked five times: what is paid, what
 python -m src.graphql_layer     # GraphQL over the services, and the same query against mocks
 python -m src.mockgen --contract  # do invented answers have the real answers' shape?
 python -m src.webapp            # the web page: http://127.0.0.1:8018 (ask, watch the timeline, break the hotel service)
-python -m pytest                # 914 tests, about 33 seconds
-(cd web && npm test)            # 54 more, for the page
+python -m pytest                # 977 tests, about 36 seconds (no internet needed)
+python -m pytest -m live        # 1 test that calls the real Open-Meteo, Frankfurter and Nager.Date
+(cd web && npm test)            # 58 more, for the page
 python -m pytest -m redis       # one more, only if a Redis server is running on 127.0.0.1:6379 (uses database 15)
 ```
 
@@ -294,7 +325,7 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
 
 ## Verification
 
-- 914 Python tests and 54 for the page (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5, 172 for step 6, 45 for the web server in step 7; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
+- 977 Python tests and 58 for the page (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5, 172 for step 6, 45 for the web server in step 7, 63 for the real-data services; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
   flights and hotels sorted, totals match nights); every service, including bad input
   (unknown city, bad date, zero or 31 nights); every failure mode and its limits (including a
   rate limit of zero); the reader on good and hostile specs; the catalog; the runner starting
@@ -374,6 +405,15 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
   Lisbon question, broke StayWell, asked fresh, and watched RoomFinder answer with the "backup service used" and "retried" labels;
   and asked through the real local model planner (llama3.1:8b, about 10 seconds to plan).
 
+- **Real data:** 63 tests with a stand-in for the outside (shape of every answer, the exact request sent, a typed city or date cannot
+  redirect a request, each failure kind, odd or silly upstream numbers, 16-day window edges, 60-day holiday window, new-year ranges, right
+  country per city, local-only holidays dropped, the live and invented specs matching, the switch and what it forgets, delay applying to
+  invented only, a broken live service making no outside call, reset). **Break-test: 62 deliberate bugs, 57 caught first; the 5 gaps (a
+  missing weather code, same-day holiday order, the live-off flag, closing the outside client, escaping the service name) are closed and all 62
+  are caught.** Looked at in a browser against the real internet: Rome tomorrow came back cloudy, 6 to 14 °C, 53% rain in 208 ms, matching
+  Open-Meteo asked directly; the Lisbon trip question used real weather, the real Christmas Day holiday and the real ECB rate for the dollar
+  figure, with invented hotels.
+
 ## Layout
 
 ```
@@ -392,10 +432,11 @@ src/cache/        store.py (memory and Redis stores), policy.py (lifetimes, pric
 src/graphql_layer/ schema.py (catalog to GraphQL), layer.py (running queries, ask, services), limits.py,
                 app.py (POST /graphql), story.py
 src/mockgen/    generate.py (data from a schema), app.py (a service from a spec), contract.py (same shape as real?)
+src/live/       services.py (weather, currency and events from real public APIs, same shape as the invented ones)
 src/webapp/     demo.py (the world, gateway, cache, planner and dials in one place), app.py (the API and the page), __main__.py
 web/            the React page: src/ (App, Chat, Timeline, Dials, timeline.js, api.js), tests/, dist/ (built, committed)
 eval/           dev_questions.json (41 questions with the right answers)
-tests/          914 tests (gwkit.py: fake clock and scripted fake service)
+tests/          977 tests (gwkit.py: fake clock and scripted fake service)
 ```
 
 ## Limits (so far)

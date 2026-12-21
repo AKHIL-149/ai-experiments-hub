@@ -97,6 +97,7 @@ export default function App() {
           <h2 id="h-dials">3 · Dials</h2>
           <Dials state={state} busy={false}
             onService={(name, body) => guard(() => api.setService(name, body.mode, Object.fromEntries(Object.entries(body).filter(([k]) => k !== "mode"))))}
+            onSource={(name, source) => guard(() => api.setSource(name, source))}
             onDials={(d) => guard(() => api.setDials(d))}
             onClearCache={() => guard(api.clearCache)}
             onReset={() => guard(api.resetAll)} />

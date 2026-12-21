@@ -23,7 +23,7 @@ async def fast(demo):
 
 @pytest.fixture
 def client():
-    demo = Demo(today=TODAY, model_check=_no_model)
+    demo = Demo(live=False, today=TODAY, model_check=_no_model)
     with TestClient(create_app(demo, dist=None)) as c:
         c.post("/api/dials", json={"delay_ms": 0})
         yield c
@@ -60,12 +60,12 @@ def test_dials_are_validated(client):
 
 def test_the_model_planner_needs_the_model():
     async def go():
-        demo = Demo(today=TODAY, model_check=lambda: asyncio.sleep(0, result=False))
+        demo = Demo(live=False, today=TODAY, model_check=lambda: asyncio.sleep(0, result=False))
         await demo.start()
         with pytest.raises(DemoError, match="Ollama"):
             await demo.set_dials(planner="model")
         assert demo.dials.planner == "rules"
-        up = Demo(today=TODAY, model_check=lambda: asyncio.sleep(0, result=True))
+        up = Demo(live=False, today=TODAY, model_check=lambda: asyncio.sleep(0, result=True))
         await up.start()
         assert (await up.set_dials(planner="model"))["planner"] == "model"
         await demo.stop()
@@ -81,7 +81,7 @@ def test_the_model_check_is_remembered_for_a_few_seconds():
         return True
 
     async def go():
-        demo = Demo(today=TODAY, model_check=check)
+        demo = Demo(live=False, today=TODAY, model_check=check)
         await demo.start()
         await demo.model_available()
         await demo.model_available()
@@ -92,7 +92,7 @@ def test_the_model_check_is_remembered_for_a_few_seconds():
 
 def test_a_chat_function_counts_as_a_model():
     async def go():
-        demo = Demo(today=TODAY, model_chat=lambda m, t: None)
+        demo = Demo(live=False, today=TODAY, model_chat=lambda m, t: None)
         await demo.start()
         assert await demo.model_available() is True
         await demo.stop()
@@ -227,7 +227,7 @@ def test_the_model_planner_failing_is_explained(client):
     async def go():
         async def boom(messages, tools):
             raise RuntimeError("secret detail")
-        demo = Demo(today=TODAY, model_chat=boom)
+        demo = Demo(live=False, today=TODAY, model_chat=boom)
         await demo.start()
         await fast(demo)
         await demo.set_dials(planner="model")
@@ -240,7 +240,7 @@ def test_the_model_planner_is_used_when_chosen():
     async def go():
         async def chat(messages, tools):
             return {"content": "Which city do you mean?"}
-        demo = Demo(today=TODAY, model_chat=chat)
+        demo = Demo(live=False, today=TODAY, model_chat=chat)
         await demo.start()
         await fast(demo)
         await demo.set_dials(planner="model")
@@ -292,7 +292,7 @@ def test_graphql_is_served_next_to_the_page(client):
 
 def test_at_most_four_questions_run_at_once():
     async def go():
-        demo = Demo(today=TODAY, model_check=_no_model)
+        demo = Demo(live=False, today=TODAY, model_check=_no_model)
         await demo.start()
         await demo.set_dials(delay_ms=200)
         for n in ("weather", "flights"):
@@ -339,7 +339,7 @@ def test_a_slow_network_delays_every_step_but_not_the_health_check():
 
 
 def test_the_delay_dial_really_delays_a_question():
-    with TestClient(create_app(Demo(today=TODAY, model_check=_no_model), dist=None)) as c:
+    with TestClient(create_app(Demo(live=False, today=TODAY, model_check=_no_model), dist=None)) as c:
         c.post("/api/dials", json={"delay_ms": 250})
         import time
         t0 = time.monotonic()
@@ -355,7 +355,7 @@ def test_the_built_page_is_served_and_cannot_be_escaped(tmp_path):
     (dist / "index.html").write_text("<html>home</html>")
     (dist / "assets" / "app.js").write_text("console.log(1)")
     (tmp_path / "secret.txt").write_text("SECRET")
-    with TestClient(create_app(Demo(today=TODAY, model_check=_no_model), dist=dist)) as c:
+    with TestClient(create_app(Demo(live=False, today=TODAY, model_check=_no_model), dist=dist)) as c:
         assert "home" in c.get("/").text and "console" in c.get("/assets/app.js").text
         assert "home" in c.get("/anything/else").text                     # unknown paths show the page
         for p in ("/../secret.txt", "/%2e%2e/secret.txt", "/assets/../../secret.txt", "/..%2fsecret.txt"):
@@ -365,7 +365,7 @@ def test_the_built_page_is_served_and_cannot_be_escaped(tmp_path):
 
 
 def test_without_a_built_page_there_is_still_an_api(tmp_path):
-    with TestClient(create_app(Demo(today=TODAY, model_check=_no_model), dist=tmp_path / "missing")) as c:
+    with TestClient(create_app(Demo(live=False, today=TODAY, model_check=_no_model), dist=tmp_path / "missing")) as c:
         assert c.get("/").status_code == 404 and c.get("/api/state").status_code == 200
 
 
@@ -424,7 +424,7 @@ def test_setting_the_cache_to_what_it_already_is_keeps_the_answers(client):
 
 def test_reset_also_puts_the_planner_back():
     async def go():
-        demo = Demo(today=TODAY, model_chat=lambda m, t: None)
+        demo = Demo(live=False, today=TODAY, model_chat=lambda m, t: None)
         await demo.start()
         await demo.set_dials(planner="model", delay_ms=1000, cache=False)
         state = await demo.reset()
@@ -448,7 +448,7 @@ def test_no_more_than_four_questions_are_worked_on_at_once(monkeypatch):
     monkeypatch.setattr(demo_module.Orchestrator, "run", watched)
 
     async def go():
-        demo = Demo(today=TODAY, model_check=_no_model)
+        demo = Demo(live=False, today=TODAY, model_check=_no_model)
         await demo.start()
         await demo.set_dials(delay_ms=0)
 
@@ -465,7 +465,7 @@ def test_planning_time_is_reported():
         async def slow(messages, tools):
             await asyncio.sleep(0.12)
             return {"content": "Which city?"}
-        demo = Demo(today=TODAY, model_chat=slow)
+        demo = Demo(live=False, today=TODAY, model_chat=slow)
         await demo.start()
         await demo.set_dials(planner="model")
         out = [e async for e in demo.ask("Something about travel")]
@@ -476,7 +476,7 @@ def test_planning_time_is_reported():
 
 def test_the_date_used_is_the_demos_not_the_clock():
     async def go():
-        demo = Demo(today=date(2026, 1, 5), model_check=_no_model)          # a past date for the real clock
+        demo = Demo(live=False, today=date(2026, 1, 5), model_check=_no_model)          # a past date for the real clock
         await demo.start()
         await demo.set_dials(delay_ms=0)
         out = [e async for e in demo.ask("What is the weather in Rome tomorrow?")]
@@ -499,7 +499,7 @@ def test_walking_away_from_a_question_stops_its_work(monkeypatch):
     monkeypatch.setattr(demo_module.Orchestrator, "run", hang)
 
     async def go():
-        demo = Demo(today=TODAY, model_check=_no_model)
+        demo = Demo(live=False, today=TODAY, model_check=_no_model)
         await demo.start()
         gen = demo.ask("What is the weather in Rome tomorrow?")
         first = await gen.__anext__()

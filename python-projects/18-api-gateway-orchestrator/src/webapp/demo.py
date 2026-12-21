@@ -16,6 +16,7 @@ import httpx
 from ..cache import CachedGateway, CachePolicy, MemoryStore, PriceList
 from ..catalog import Catalog, fetch_spec
 from ..gateway import Gateway, RetryPolicy
+from ..live import SOURCES, live_apps, new_client
 from ..orchestrator import Orchestrator, build_answer
 from ..planner import LLMPlanner, RulePlanner
 from ..planner.llm import DEFAULT_MODEL, DEFAULT_URL
@@ -32,28 +33,40 @@ GATEWAY_TIMEOUT_S = 3.0
 PLANNERS = ("rules", "model")
 TITLES = {"weather": "Sunny Weather", "flights": "SkyScanner Lite", "hotels_a": "StayWell hotels", "hotels_b": "RoomFinder hotels",
           "currency": "Currency desk", "events": "City events"}
+LIVE_TITLES = {"weather": "Open-Meteo weather", "currency": "Frankfurter exchange rates", "events": "Public holidays (Nager.Date)"}
+SOURCE_NAMES = ("live", "pretend")
+SERVICE_NAMES = ("weather", "flights", "hotels_a", "hotels_b", "currency", "events")
 EXAMPLES = ["Plan a weekend in Lisbon under 300 euros, show prices in dollars",
             "What is the weather in Rome tomorrow?",
             "Cheapest flight from Madrid to Paris next Friday",
             "Hotels in Berlin for 3 nights under 120 euros a night",
-            "What is on in Vienna this weekend?"]
+            "What is on in Madrid this weekend?"]
 
 
 class DemoError(ValueError):
     """Something the person asked for that makes no sense (unknown service, bad dial). The text is safe to show."""
 
 
-class DelayTransport(httpx.AsyncBaseTransport):
-    """Waits before passing a request on: a slow network, on cue."""
+class SwitchTransport(httpx.AsyncBaseTransport):
+    """Sends a request to the live service or to the invented one, as currently chosen. Only the invented one is
+    slowed by the network-delay dial (a real network is slow enough by itself)."""
 
-    def __init__(self, inner: httpx.AsyncBaseTransport, delay_ms: Callable[[], int]) -> None:
-        self.inner, self.delay_ms = inner, delay_ms
+    def __init__(self, pretend: httpx.AsyncBaseTransport, live: httpx.AsyncBaseTransport | None,
+                 source: Callable[[], str], delay_ms: Callable[[], int]) -> None:
+        self.pretend, self.live, self.source, self.delay_ms = pretend, live, source, delay_ms
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if self.live is not None and self.source() == "live":
+            return await self.live.handle_async_request(request)
         wait = self.delay_ms()
         if wait > 0 and not request.url.path.startswith(("/health", "/_admin", "/openapi.json")):
             await asyncio.sleep(wait / 1000)
-        return await self.inner.handle_async_request(request)
+        return await self.pretend.handle_async_request(request)
+
+
+def DelayTransport(inner: httpx.AsyncBaseTransport, delay_ms: Callable[[], int]) -> SwitchTransport:
+    """A slow network in front of one service (no live alternative)."""
+    return SwitchTransport(inner, None, lambda: "pretend", delay_ms)
 
 
 async def _ollama_up(url: str = DEFAULT_URL, transport: httpx.AsyncBaseTransport | None = None) -> bool:
@@ -73,8 +86,12 @@ class Dials:
 
 
 class Demo:
-    def __init__(self, *, today: date | None = None, model_chat=None, model_check=_ollama_up) -> None:
+    def __init__(self, *, today: date | None = None, model_chat=None, model_check=_ollama_up, live: bool = True,
+                 live_transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.today = today
+        self.live_enabled, self.live_transport = live, live_transport
+        self.live_client: httpx.AsyncClient | None = None
+        self.sources = self._default_sources()
         self.dials = Dials()
         self.world = build_world()
         self.catalog = Catalog()
@@ -89,9 +106,17 @@ class Demo:
 
     # ---- set up ---------------------------------------------------------------------------------------------
 
+    def _default_sources(self) -> dict[str, str]:
+        return {name: "live" if self.live_enabled and name in SOURCES else "pretend" for name in SERVICE_NAMES}
+
     async def start(self) -> None:
+        live = {}
+        if self.live_enabled:
+            self.live_client = new_client(self.live_transport)
+            live = {n: httpx.ASGITransport(app=a) for n, a in live_apps(self.world.chaos, self.live_client).items()}
         for name, app in self.world.apps.items():
-            transport = DelayTransport(httpx.ASGITransport(app=app), lambda: self.dials.delay_ms)
+            transport = SwitchTransport(httpx.ASGITransport(app=app), live.get(name), lambda n=name: self.sources[n],
+                                        lambda: self.dials.delay_ms)
             self.clients[name] = httpx.AsyncClient(transport=transport, base_url="http://pretend")
             self.catalog.add(await fetch_spec(self.clients[name], name))
         self._build()
@@ -100,6 +125,8 @@ class Demo:
     async def stop(self) -> None:
         for c in self.clients.values():
             await c.aclose()
+        if self.live_client is not None:
+            await self.live_client.aclose()
 
     def _build(self) -> None:
         gw = Gateway(self.catalog, retry=RetryPolicy(base_delay_s=0.1, max_delay_s=0.3), timeout_s=GATEWAY_TIMEOUT_S)
@@ -154,10 +181,27 @@ class Demo:
             raise DemoError(str(e) if isinstance(e, ChaosError) else "Those settings do not fit that mode.") from None
         return self.service_row(name)
 
+    async def set_source(self, name: Any, source: Any) -> dict:
+        if name not in SERVICE_NAMES:
+            raise DemoError(f"There is no service called {name!r}.")
+        if source not in SOURCE_NAMES:
+            raise DemoError("The data source must be 'live' or 'pretend'.")
+        if source == "live":
+            if name not in SOURCES:
+                raise DemoError(f"{TITLES[name]} has no real data source: there is no free public API for it, so its data is invented.")
+            if not self.live_enabled:
+                raise DemoError("Live data is switched off for this demo.")
+        if self.sources[name] != source:
+            self.sources[name] = source
+            await self.cached.clear()                     # an answer from the other source must not be served as if it were this one's
+        return self.service_row(name)
+
     def service_row(self, name: str) -> dict:
         ch = self.world.chaos[name]
         stats = self.gateway.stats().get(name, {})
-        return {"name": name, "title": TITLES.get(name, name), "mode": ch.mode, "status": ch.status, "delay_s": ch.delay_s,
+        live = self.sources[name] == "live"
+        return {"name": name, "title": LIVE_TITLES[name] if live else TITLES.get(name, name), "source": self.sources[name],
+                "can_live": self.live_enabled and name in SOURCES, "provider": SOURCES.get(name) if live else None, "mode": ch.mode, "status": ch.status, "delay_s": ch.delay_s,
                 "calls": ch.calls, "injected": ch.injected, "breaker": stats.get("breaker", "closed"),
                 "price_eur": self.cached.prices.price(name),
                 "capabilities": sorted({o.capability for o in self.catalog.operations() if o.service == name and o.capability})}
@@ -167,6 +211,7 @@ class Demo:
         self.dials.delay_ms = DEFAULT_DELAY_MS
         self.dials.cache = True
         self.dials.planner = "rules"
+        self.sources = self._default_sources()
         self._build()                                   # a fresh gateway: breakers closed, counters at zero
         return await self.state()
 
@@ -176,7 +221,7 @@ class Demo:
 
     async def state(self) -> dict:
         return {"services": [self.service_row(n) for n in self.world.chaos], "dials": self.dials_dict(),
-                "model_available": await self.model_available(), "cities": self.cities, "examples": EXAMPLES,
+                "model_available": await self.model_available(), "live_enabled": self.live_enabled, "cities": self.cities, "examples": EXAMPLES,
                 "ledger": await self.cached.snapshot(), "today": self.today_.isoformat()}
 
     # ---- a question -----------------------------------------------------------------------------------------

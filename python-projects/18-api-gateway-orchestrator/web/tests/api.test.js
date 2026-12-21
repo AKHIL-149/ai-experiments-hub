@@ -1,4 +1,4 @@
-import { ApiError, ask, clearCache, getState, resetAll, setDials, setService, splitLines } from "../src/api.js";
+import { ApiError, ask, clearCache, getState, resetAll, setDials, setService, setSource, splitLines } from "../src/api.js";
 
 const enc = new TextEncoder();
 
@@ -109,5 +109,14 @@ describe("text split across chunks", () => {
     const seen = [];
     await ask("q", false, (e) => seen.push(e));
     expect(seen).toEqual([{ type: "x", t: "é" }]);
+  });
+});
+
+describe("setSource", () => {
+  it("posts the chosen source to the service's own address, with the name encoded", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    await setSource("a/b", "pretend");
+    expect(fetch.mock.calls[0][0]).toBe("/api/services/a%2Fb/source");
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ source: "pretend" });
   });
 });

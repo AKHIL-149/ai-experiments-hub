@@ -63,3 +63,6 @@ ul.services { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;
 label.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 label.row input[type="range"] { flex: 1; min-width: 120px; padding: 0; }
 footer { padding: 12px 16px 28px; font-size: 12.5px; text-align: center; }
+.source { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+.badge.live { color: var(--good); border-color: var(--good); }
+.seg.small button { font-size: 12px; padding: 1px 7px; }
