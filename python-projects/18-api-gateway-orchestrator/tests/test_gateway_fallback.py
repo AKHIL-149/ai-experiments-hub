@@ -74,7 +74,7 @@ def test_a_required_input_that_was_not_given_rules_it_out():
     cat = Catalog()
     cat.add(parse_spec(A, "a"))
     got, why = map_concepts(cat.get("a__find"), {"city": "X"})
-    assert got is None and "from" in why
+    assert got is None and "start" in why and "from" not in why      # named by meaning, not by the service's own word
 
 
 def test_none_values_are_treated_as_not_given():

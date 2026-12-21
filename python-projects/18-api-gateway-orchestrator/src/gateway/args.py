@@ -96,7 +96,7 @@ def map_concepts(op: Operation, wanted: dict) -> tuple[dict | None, str]:
     if unmatched:
         return None, f"{op.tool_name} has no input for: {', '.join(sorted(unmatched))}"
     out = {by_concept[c].name: v for c, v in wanted.items() if c in by_concept and v is not None}
-    missing = [p.name for p in by_concept.values() if p.required and p.name not in out]
+    missing = [c for c, p in by_concept.items() if p.required and p.name not in out]     # named by meaning, as the caller does
     if missing:
         return None, f"{op.tool_name} also needs: {', '.join(sorted(missing))}"
     if op.body_required:

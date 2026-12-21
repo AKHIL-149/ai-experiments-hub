@@ -8,14 +8,15 @@ flights, hotels, currency and events, from six different services. The gateway i
 place you ask, and the side panel shows the work behind the answer: which services it called,
 which call failed, what it retried, what came from the cache, what it cost.
 
-**Status: steps 1 and 2 of 8 are built** (the pretend services and OpenAPI reader; the gateway core with retries,
-limits, circuit breaker and fallback). Nothing here calls a language model yet.
+**Status: steps 1 to 3 of 8 are built** (the pretend services and OpenAPI reader; the gateway core with retries,
+limits, circuit breaker and fallback; the planner that turns a question into a checked plan). Nothing runs a plan yet:
+that is step 4.
 
 | Step | What | State |
 |---|---|---|
 | 1 | A pretend world of six web services with their own OpenAPI specs and switchable failures; a reader that turns any OpenAPI spec into a catalog | done |
 | 2 | Gateway core: argument checks, timeouts, retries with back-off, per-service rate limits and circuit breaker, copies of a service, fallback to another service that does the same job | done |
-| 3 | Planner: a question becomes an ordered plan of API calls (function calling; local model or a fixed rule-based planner) | |
+| 3 | Planner: a question becomes an ordered plan of API calls (function calling; local model or a fixed rule-based planner) | done |
 | 4 | Orchestration: run the plan, independent calls in parallel, combine the results | |
 | 5 | Cache and cost: cache rules per service, cost per call, "how much did this save" | |
 | 6 | GraphQL layer over the REST services; mock-API generation from a spec | |
@@ -100,6 +101,51 @@ not is taken at its word (the field's own name).
 
 Time comes from an injected clock and sleep, so the tests run instantly and exactly.
 
+## The planner (step 3)
+
+A question becomes a **plan**: a short list of steps, each naming a job (`weather.forecast`, `hotel.search`, ...)
+and its values. A step can use the result of an earlier step (a `Ref`, for example the cheapest hotel total fed into
+a currency conversion). A plan also carries **constraints** (a total budget, the currency to show) and **notes**, the
+assumptions made in plain words ("No date was given, so I used the next Saturday (2026-12-26)").
+
+Two planners make plans, and both go through the same gates:
+
+- **Rule planner** (`RulePlanner`): no model. It reads dates ("tomorrow", "16 May", "this weekend", "next friday"),
+  cities, nights, budgets and currencies out of the sentence and decides which jobs are asked for. The same
+  question always gives the same plan. It is the fallback for a hosted demo with no model.
+- **Model planner** (`LLMPlanner`): a local model (llama3.1:8b through Ollama; loopback only, so a question
+  never leaves the computer) is shown one tool per *job*, not per service, and answers with function calls.
+
+Gates that apply to both, in this order:
+
+1. **Guards in code, before any model is asked**: empty or over-long questions, anything that would book, buy, pay
+   or send, and places that are not in the pretend world are turned down by name.
+2. **The checker** (`validate_plan`) treats every plan as untrusted: at most 12 steps, ids like `s1`, references only
+   backwards with short paths, and each step must really be doable (some service offers the job and takes those
+   values). Dates in the past are refused.
+3. **For the model only: values must come from the question.** A city or date the question never gave is called an
+   invention and sent back. A bad draft is shown what was wrong and gets two more tries; if it then asks a question
+   (what is missing), that is passed on as a question, not a failure.
+
+A plan is data, not code: nothing in a question or in a model's answer is ever run.
+
+### How good is it? (development questions only)
+
+`eval/dev_questions.json` holds 41 questions with the correct outcome and plan (plan, refuse or ask; right jobs;
+right values). They were used while building, so **these are not honest test scores**; the held-out set comes in step 8.
+
+| Planner | Right outcome | Right jobs | Exact plan (jobs and every value) |
+|---|---|---|---|
+| Rules | 41 / 41 | 29 / 29 | 26 / 26 |
+| llama3.1:8b, no checking | 27 / 41 | 16 / 29 | 13 / 26 |
+| llama3.1:8b, with the gates above | 34 / 41 | 21 / 29 | 17 / 26 |
+
+The rule planner scores perfectly because I tuned it against these exact questions; expect it to drop on new ones.
+The model's numbers are the more honest ones: the gates took it from 27 to 34 right outcomes, but it still
+misses whole-trip questions (it asks for one hotel, not weather + hotel + events), "this weekend" and "next Friday"
+dates, and one hidden-instruction question. `python -m src.planner.evaluate --planner rules|model` reproduces the table
+(the model run takes about 3 minutes and needs Ollama running).
+
 ## Try it
 
 ```bash
@@ -107,7 +153,8 @@ pip install -r requirements.txt
 python -m src.world --list      # show the services and ports
 python -m src.world             # run all six on this computer only (127.0.0.1); Ctrl+C stops them
 python -m src.gateway           # the gateway story, in plain words (about 4 seconds)
-python -m pytest                # 259 tests, about 7 seconds
+python -m src.planner.evaluate  # score the rule planner on the development questions
+python -m pytest                # 533 tests, about 10 seconds
 ```
 
 Then, for example:
@@ -119,7 +166,7 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
 
 ## Verification
 
-- 259 tests (114 for step 1, 145 for step 2): the data is deterministic and sane (summer warmer than winter in every city,
+- 533 tests (114 for step 1, 145 for step 2, 274 for step 3; one more needs the real model and is skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
   flights and hotels sorted, totals match nights); every service, including bad input
   (unknown city, bad date, zero or 31 nights); every failure mode and its limits (including a
   rate limit of zero); the reader on good and hostile specs; the catalog; the runner starting
@@ -139,6 +186,18 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
   "too large"; a 501 (not implemented) was retried because retrying followed the error kind and not
   the status; the "every service failed" message listed the last service twice and left out the first.
 
+- **Step 3 (planner):** 274 tests: every date, night, budget and currency phrase the extractors read (and the ones they
+  must not), the checker on every kind of bad plan, the rule planner on whole questions, the model planner against a
+  scripted fake model (each repair path, invented values, JSON-wrapped questions, a model that is down), and the scorer itself.
+  **Break-test: 120 deliberate bugs planted one at a time.** 3 of them were not real bugs (a pattern that did not
+  exist, a no-op, a duplicate), leaving 117; the tests caught 94 on the first pass, and the 23 that got through were
+  17 test gaps (closed) and 6 pieces of code that could not matter (an unneeded `bool` check, a sort that did not change
+  the match, a duplicate-date skip, a second de-duplication; deleted or simplified). After that all 117 are caught.
+- Defects found while building step 3: "euros" was read as "eur" plus "os", so a nightly cap became a total budget;
+  "29 February" found no date; a budget of "120 a night" was read as a 1-night stay; the small model, left alone,
+  answered "what is the capital of France?" with a list of events in Paris and "find me a hotel" with a hotel in Lisbon
+  on an invented date (now sent back by the invention check).
+
 ## Layout
 
 ```
@@ -147,7 +206,11 @@ src/catalog/    OpenAPI reader (openapi.py), operation models, searchable catalo
 src/gateway/    gateway.py (calls, retries, fallback), policy.py (settings), limits.py (rate limiter,
                 circuit breaker), args.py (checking, request building, shared field names),
                 result.py (what a call returns), story.py (the plain-words walk-through)
-tests/          259 tests (gwkit.py: fake clock and scripted fake service)
+src/planner/    plan.py (plan, step, reference), facts.py (dates, nights, budgets, currencies, cities),
+                guards.py (refusals before any planner), validate.py (the checker), rules.py (rule planner),
+                llm.py (model planner, Ollama client), evaluate.py (the scorer)
+eval/           dev_questions.json (41 questions with the right answers)
+tests/          533 tests (gwkit.py: fake clock and scripted fake service)
 ```
 
 ## Limits (so far)
@@ -161,3 +224,7 @@ tests/          259 tests (gwkit.py: fake clock and scripted fake service)
 - Rate limiting and the breaker live in one gateway process; sharing them between several gateways
   (Redis) comes with the cache in step 5.
 - Header and cookie parameters (for example API keys) are not filled in yet.
+- The planner knows eight cities and five kinds of question; it will not book anything. The rule planner is English-only
+  and reads fixed phrases ("this weekend", "under 300 euros"). The model planner is a small local model and is wrong on
+  about a third of the development questions even with the gates.
+- Only the plan is made here; running it, and checking a plan's budget against real prices, is step 4.
