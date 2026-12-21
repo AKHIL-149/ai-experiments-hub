@@ -8,10 +8,11 @@ flights, hotels, currency and events, from six different services. The gateway i
 place you ask, and the side panel shows the work behind the answer: which services it called,
 which call failed, what it retried, what came from the cache, what it cost.
 
-**Status: steps 1 to 6 of 8 are built** (the pretend services and OpenAPI reader; the gateway core with retries,
+**Status: steps 1 to 7 of 8 are built** (the pretend services and OpenAPI reader; the gateway core with retries,
 limits, circuit breaker and fallback; the planner that turns a question into a checked plan; the orchestrator that
-runs a plan and puts the results into one answer; the cache and cost counter; the GraphQL layer and the mock-service generator). There is no web page yet (step 7):
-`python -m src.orchestrator`, `python -m src.cache` and `python -m src.graphql_layer` show the path in the terminal.
+runs a plan and puts the results into one answer; the cache and cost counter; the GraphQL layer and the mock-service generator; the web page with a live timeline).
+Start the page with `python -m src.webapp` and open http://127.0.0.1:8018. The terminal stories
+(`python -m src.orchestrator`, `src.cache`, `src.graphql_layer`) still show the path without a browser.
 
 | Step | What | State |
 |---|---|---|
@@ -21,7 +22,7 @@ runs a plan and puts the results into one answer; the cache and cost counter; th
 | 4 | Orchestration: run the plan, independent calls in parallel, combine the results | done |
 | 5 | Cache and cost: cache rules per job, cost per call, "how much did this save"; memory by default, Redis if you have it | done |
 | 6 | GraphQL layer over the REST services; mock-API generation from a spec | done |
-| 7 | Web app with a live timeline, a "break the hotel service" button and an "ask again" button | |
+| 7 | Web app with a live timeline, a "break the hotel service" button and an "ask again" button | done |
 | 8 | Evaluation on questions not used while building, a narrated video tour, optional hosted demo | |
 
 ## Why a pretend world
@@ -241,6 +242,31 @@ checks that a mock made from each of the six pretend services' specs answers wit
 down (RoomFinder answers, and the extension says so), things it refuses, a plain-English question through the same door,
 and the same query against a gateway connected only to mocks.
 
+## The web page (step 7)
+
+`python -m src.webapp` serves the page and its API on this computer only (127.0.0.1:8018). Three panels:
+
+1. **Ask**: type a trip question or click an example. The answer is the same fixed-wording answer as before, with the budget
+   check and the cost line. *Ask again, fresh* repeats the last question and skips remembered answers.
+2. **What it did**: a live timeline. As the plan arrives each step appears; bars start together when the steps do not depend
+   on each other, and a step that needs an earlier answer (converting the hotel total) waits for it. Each step says which
+   service answered, how long it took, what it cost, and in words (never colour alone) whether it was remembered, shared,
+   an older answer, handled by a backup service or retried. Failed and skipped steps say why. The summary compares the real
+   time with what the same calls would take one after another.
+3. **Dials**: the button that makes the demo: **Break the hotel service** (StayWell, the first choice), then ask again and
+   RoomFinder answers, with a "backup service used" label. Also: every service can be set Working / Slow / Broken / Flaky /
+   Overloaded, a slow-network slider (the pretend services answer in a millisecond, so 300 ms by default makes the timeline
+   visible), the cache on or off, the planner (rules, or the local language model when Ollama is running), the running
+   totals (requests, spend, savings, hit rate), *forget remembered answers* and *reset everything*.
+
+The answer streams: `POST /api/ask` returns one JSON line per happening (the plan, each step starting and finishing, then
+the answer), and the page draws them as they arrive. The server also exposes `/api/state`, `/api/services/{name}`,
+`/api/dials`, `/api/clear-cache`, `/api/reset`, and the GraphQL layer from step 6 under `/gql`. The services are called in
+memory inside the one process, so there is nothing else to start. Questions are limited to 500 characters, at most four are
+worked on at once, request bodies are limited to 4 KB and service settings are checked (an unknown service or an impossible
+setting is a plain-words 422, never a crash). The built page (`web/dist`) is committed so Node is only needed to change it:
+`cd web && npm install && npm run build` (tests: `npm test`; hot reload: `npm run dev`, with the server running on 8018).
+
 ## Try it
 
 ```bash
@@ -253,7 +279,9 @@ python -m src.orchestrator      # question -> plan -> parallel run -> answer, he
 python -m src.cache             # the same, asked five times: what is paid, what is remembered, what stands in
 python -m src.graphql_layer     # GraphQL over the services, and the same query against mocks
 python -m src.mockgen --contract  # do invented answers have the real answers' shape?
-python -m pytest                # 869 tests, about 22 seconds
+python -m src.webapp            # the web page: http://127.0.0.1:8018 (ask, watch the timeline, break the hotel service)
+python -m pytest                # 914 tests, about 33 seconds
+(cd web && npm test)            # 54 more, for the page
 python -m pytest -m redis       # one more, only if a Redis server is running on 127.0.0.1:6379 (uses database 15)
 ```
 
@@ -266,7 +294,7 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
 
 ## Verification
 
-- 869 tests (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5, 172 for step 6; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
+- 914 Python tests and 54 for the page (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5, 172 for step 6, 45 for the web server in step 7; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
   flights and hotels sorted, totals match nights); every service, including bad input
   (unknown city, bad date, zero or 31 nights); every failure mode and its limits (including a
   rate limit of zero); the reader on good and hostile specs; the catalog; the runner starting
@@ -332,6 +360,20 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
   whose absence is hidden by an earlier one). Found and fixed: `startDate` became `startdate`, a query with a failing service
   nulled every other field, `minItems: 50` was not capped, and unique arrays came back short.
 
+- **Step 7 (web page):** 45 Python tests for the server (state, every dial and its limits, breaking and fixing each mode, the
+  streamed answer in order, steps starting together and the currency step waiting, remembered / fresh / backup / both-hotels-down
+  / refused / bad questions, the model planner chosen and failing, reset, forget, the slow-network dial, the four-at-once limit,
+  walking away cancels the work, serving the page without letting a path escape it) and 54 for the page (the timeline logic, the
+  stream reader including a character split across chunks, and the whole page against a pretend server: asking, the example
+  buttons, break and fix, every condition button, settings, errors in the server's own words, failed and skipped steps, the
+  planning state, bars counted from when the plan arrived, and stopping the request when the page closes). **Break-test: 108
+  deliberate bugs in the server and the page, 102 applicable, 76 caught by the first tests.** The rest were test gaps (now closed,
+  for example the network delay was never measured, "is the model there" was never tested, setting the cache to what it already was
+  threw the remembered answers away, and a reset left the planner choice alone) or code that could not matter (3 pieces, removed);
+  after the fixes 99 of 102 are caught, and the 3 left change nothing anyone can see. Also **looked at in a browser**: asked the
+  Lisbon question, broke StayWell, asked fresh, and watched RoomFinder answer with the "backup service used" and "retried" labels;
+  and asked through the real local model planner (llama3.1:8b, about 10 seconds to plan).
+
 ## Layout
 
 ```
@@ -350,8 +392,10 @@ src/cache/        store.py (memory and Redis stores), policy.py (lifetimes, pric
 src/graphql_layer/ schema.py (catalog to GraphQL), layer.py (running queries, ask, services), limits.py,
                 app.py (POST /graphql), story.py
 src/mockgen/    generate.py (data from a schema), app.py (a service from a spec), contract.py (same shape as real?)
+src/webapp/     demo.py (the world, gateway, cache, planner and dials in one place), app.py (the API and the page), __main__.py
+web/            the React page: src/ (App, Chat, Timeline, Dials, timeline.js, api.js), tests/, dist/ (built, committed)
 eval/           dev_questions.json (41 questions with the right answers)
-tests/          869 tests (gwkit.py: fake clock and scripted fake service)
+tests/          914 tests (gwkit.py: fake clock and scripted fake service)
 ```
 
 ## Limits (so far)
@@ -383,3 +427,8 @@ tests/          869 tests (gwkit.py: fake clock and scripted fake service)
 - Mock data is invented and plausible only in shape: a weather mock can say 465 degrees, and it never refers to its own earlier
   answers (no state, so a POST then a GET does not agree). Examples in a spec are dropped by the reader, so `default` is what
   mocks use. The contract check compares shapes, not values, and only for read-only GET operations with a sample question.
+- The demo is one shared state per server process: two people using it at once would see each other's broken services and cache.
+  Fine on one computer; a hosted version needs a separate state per visitor (step 8).
+- The timeline times come from the server's clock for each step; the bars for steps still running are drawn from the page's
+  clock, so they can be a few milliseconds off until the final result arrives and replaces them.
+- The model planner needs Ollama with llama3.1:8b on this computer; without it the option is greyed out and the rules planner is used.
