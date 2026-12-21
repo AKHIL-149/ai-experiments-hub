@@ -8,16 +8,17 @@ flights, hotels, currency and events, from six different services. The gateway i
 place you ask, and the side panel shows the work behind the answer: which services it called,
 which call failed, what it retried, what came from the cache, what it cost.
 
-**Status: steps 1 to 3 of 8 are built** (the pretend services and OpenAPI reader; the gateway core with retries,
-limits, circuit breaker and fallback; the planner that turns a question into a checked plan). Nothing runs a plan yet:
-that is step 4.
+**Status: steps 1 to 4 of 8 are built** (the pretend services and OpenAPI reader; the gateway core with retries,
+limits, circuit breaker and fallback; the planner that turns a question into a checked plan; the orchestrator that
+runs a plan and puts the results into one answer). There is no cache or cost tracking yet (step 5) and no web page
+yet (step 7): `python -m src.orchestrator` shows the whole path in the terminal.
 
 | Step | What | State |
 |---|---|---|
 | 1 | A pretend world of six web services with their own OpenAPI specs and switchable failures; a reader that turns any OpenAPI spec into a catalog | done |
 | 2 | Gateway core: argument checks, timeouts, retries with back-off, per-service rate limits and circuit breaker, copies of a service, fallback to another service that does the same job | done |
 | 3 | Planner: a question becomes an ordered plan of API calls (function calling; local model or a fixed rule-based planner) | done |
-| 4 | Orchestration: run the plan, independent calls in parallel, combine the results | |
+| 4 | Orchestration: run the plan, independent calls in parallel, combine the results | done |
 | 5 | Cache and cost: cache rules per service, cost per call, "how much did this save" | |
 | 6 | GraphQL layer over the REST services; mock-API generation from a spec | |
 | 7 | Web app with a live timeline, a "break the hotel service" button and an "ask again" button | |
@@ -146,6 +147,35 @@ misses whole-trip questions (it asks for one hotel, not weather + hotel + events
 dates, and one hidden-instruction question. `python -m src.planner.evaluate --planner rules|model` reproduces the table
 (the model run takes about 3 minutes and needs Ollama running).
 
+## Running a plan (step 4)
+
+`Orchestrator(gateway).run(plan)` runs a plan and `build_answer(plan, run)` turns the result into one answer.
+
+- **Plans are checked again first.** A plan is untrusted data, so the orchestrator runs the checker before it sends
+  anything; a plan that fails is refused with the reasons and nothing is called.
+- **Parallel where it can be.** Each step starts the moment the steps it needs have answered, so three weather
+  forecasts, a hotel search and an events list go out together, and only the currency conversion waits for the
+  hotel. A cap (default 6 at once) stops a big plan from flooding the services. In the story every pretend service
+  takes 150 ms; the plan finishes in about 310 ms where one after another it would take about 900.
+- **One failure never stops the rest.** A step that fails (after the gateway's retries and fallback) is marked
+  failed with the reason; only the steps that needed it are skipped, with "waiting on s4, which did not give an
+  answer". A step whose answer holds nothing to read ("the hotel search came back with 0 items") is skipped
+  the same way. A surprise inside one step is reported as that step failing, with no internal detail.
+- **A time limit for the whole question** (default 30 s): steps still running when it runs out are stopped and
+  say so; steps that had not started say they never got to.
+- **Every step is reported**: when it started, how long it took, which service answered, retries, whether a
+  fallback was used, the values it was sent and which came from earlier steps. A listener function receives
+  start/done/failed/skipped events as they happen (this feeds the live timeline in step 7).
+- **The answer is built without a model.** The wording is fixed and every number comes from a step's result:
+  weather lines, cheapest flight and hotel, events (first four shown), conversions, rates. It names the fallback
+  ("RoomFinder answered because StayWell was not responding"), lists what could not be found, and checks the
+  budget: the cheapest hotel in each city plus the cheapest flight against the total, saying how much is left or
+  how much over, or that it cannot be checked because a price is missing. Events are not counted in the budget.
+
+`python -m src.orchestrator` asks one trip question three times: everything healthy, StayWell broken (RoomFinder
+answers and the conversion still works), and both hotel companies broken (weather and events still come, the
+conversion is skipped, the budget says it cannot be checked).
+
 ## Try it
 
 ```bash
@@ -154,7 +184,8 @@ python -m src.world --list      # show the services and ports
 python -m src.world             # run all six on this computer only (127.0.0.1); Ctrl+C stops them
 python -m src.gateway           # the gateway story, in plain words (about 4 seconds)
 python -m src.planner.evaluate  # score the rule planner on the development questions
-python -m pytest                # 533 tests, about 10 seconds
+python -m src.orchestrator      # question -> plan -> parallel run -> answer, healthy and with hotels broken
+python -m pytest                # 609 tests, about 14 seconds
 ```
 
 Then, for example:
@@ -166,7 +197,7 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
 
 ## Verification
 
-- 533 tests (114 for step 1, 145 for step 2, 274 for step 3; one more needs the real model and is skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
+- 609 tests (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4; one more needs the real model and is skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
   flights and hotels sorted, totals match nights); every service, including bad input
   (unknown city, bad date, zero or 31 nights); every failure mode and its limits (including a
   rate limit of zero); the reader on good and hostile specs; the catalog; the runner starting
@@ -198,6 +229,16 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
   answered "what is the capital of France?" with a list of events in Paris and "find me a hotel" with a hotel in Lisbon
   on an invented date (now sent back by the invention check).
 
+- **Step 4 (orchestration):** 76 tests: references (every way a path can fail), parallel and limited-parallel runs
+  measured by how many calls are in flight at once, ordering of dependent steps, failure and skipping (chains too),
+  empty answers, deadlines, plans refused before anything is sent, events, a broken listener, every line and every
+  budget case of the answer, and the whole path against the real pretend services with hotels broken.
+  **Break-test: 78 deliberate bugs, all caught.** The first pass caught 63 of the 75 whose pattern applied; of the
+  12 that got through, 9 were test gaps (now closed: for example a path through text crashed, an events list of
+  exactly four said "and 0 more", a plain-operation answer could not be read by a later step) and 3 were code
+  that could not matter (an extra cancellation clause, a condition on storing results, a breaker setting in the story),
+  removed.
+
 ## Layout
 
 ```
@@ -209,8 +250,10 @@ src/gateway/    gateway.py (calls, retries, fallback), policy.py (settings), lim
 src/planner/    plan.py (plan, step, reference), facts.py (dates, nights, budgets, currencies, cities),
                 guards.py (refusals before any planner), validate.py (the checker), rules.py (rule planner),
                 llm.py (model planner, Ollama client), evaluate.py (the scorer)
+src/orchestrator/ run.py (the run), refs.py (reading a value from an earlier step), answer.py (the one answer,
+                the budget check), story.py (the walk-through)
 eval/           dev_questions.json (41 questions with the right answers)
-tests/          533 tests (gwkit.py: fake clock and scripted fake service)
+tests/          609 tests (gwkit.py: fake clock and scripted fake service)
 ```
 
 ## Limits (so far)
@@ -227,4 +270,7 @@ tests/          533 tests (gwkit.py: fake clock and scripted fake service)
 - The planner knows eight cities and five kinds of question; it will not book anything. The rule planner is English-only
   and reads fixed phrases ("this weekend", "under 300 euros"). The model planner is a small local model and is wrong on
   about a third of the development questions even with the gates.
-- Only the plan is made here; running it, and checking a plan's budget against real prices, is step 4.
+- The answer is a fixed-wording summary, not prose written by a model; it cannot say anything the services did not return,
+  and it does not rank or recommend beyond "cheapest".
+- A flight's price is not scaled by the number of travellers and the budget check counts one stay per city; both are simplifications.
+- Nothing is cached yet, so asking again calls every service again (step 5).
