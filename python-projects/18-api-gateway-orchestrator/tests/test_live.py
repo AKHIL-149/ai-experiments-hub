@@ -497,3 +497,63 @@ def test_the_outside_client_is_closed_when_the_demo_stops():
         assert demo.live_client.is_closed is False
     run_demo(go)
     assert holder["client"].is_closed is True
+
+
+# ---- what things cost -------------------------------------------------------------------------------------------------
+
+PRICES = {"weather": 0.0, "currency": 0.0, "events": 0.0, "flights": 0.015, "hotels_a": 0.010, "hotels_b": 0.008}
+
+
+def test_real_services_are_free_and_invented_ones_keep_their_price():
+    async def go(demo, up):
+        return {r["name"]: r["price_eur"] for r in (await demo.state())["services"]}
+    assert run_demo(go) == PRICES
+
+
+def test_an_all_invented_demo_prices_everything_as_before():
+    async def go(demo, up):
+        return {r["name"]: r["price_eur"] for r in (await demo.state())["services"]}
+    assert run_demo(go, live=False) == {"weather": 0.002, "flights": 0.015, "hotels_a": 0.010, "hotels_b": 0.008, "currency": 0.001, "events": 0.003}
+
+
+def test_a_trip_question_is_only_charged_for_the_invented_hotels():
+    async def go(demo, up):
+        r = [e async for e in demo.ask("Plan a weekend in Lisbon under 300 euros, show prices in dollars")][-1]
+        return r, await demo.state()
+    r, s = run_demo(go)
+    costs = {st["service"]: st["cost_eur"] for st in r["run"]["steps"]}
+    assert costs["hotels_a"] == pytest.approx(0.010) and costs["weather"] == costs["events"] == costs["currency"] == 0.0
+    assert r["run"]["cost_eur"] == pytest.approx(0.010) and "1.0 cents for 1 paid lookup" in r["answer"]["cost"]
+    assert s["ledger"]["spent_eur"] == pytest.approx(0.010)
+
+
+def test_a_question_only_real_services_answer_is_free():
+    async def go(demo, up):
+        return [e async for e in demo.ask("What is the weather in Rome tomorrow?")][-1]
+    r = run_demo(go)
+    assert r["run"]["cost_eur"] == 0.0 and r["answer"]["cost"] == "" and r["run"]["steps"][0]["cost_eur"] == 0.0
+
+
+def test_switching_a_service_changes_what_it_costs_and_reset_puts_it_back():
+    async def go(demo, up):
+        q = "What is the weather in Rome tomorrow?"
+        row = await demo.set_source("weather", "pretend")
+        assert row["price_eur"] == 0.002
+        r = [e async for e in demo.ask(q)][-1]
+        assert r["run"]["cost_eur"] == pytest.approx(0.002)
+        row = await demo.set_source("weather", "live")
+        assert row["price_eur"] == 0.0
+        await demo.set_source("weather", "pretend")
+        state = await demo.reset()
+        return {x["name"]: x["price_eur"] for x in state["services"]}
+    assert run_demo(go) == PRICES
+
+
+def test_every_step_says_whether_its_data_was_real():
+    async def go(demo, up):
+        return [e async for e in demo.ask("Plan a weekend in Lisbon under 300 euros, show prices in dollars")]
+    ev = run_demo(go)
+    seen = {e["service"]: e["source"] for e in ev if e["type"] == "event" and e.get("service")}
+    assert seen == {"weather": "live", "hotels_a": "pretend", "events": "live", "currency": "live"}
+    steps = {s["service"]: s["source"] for s in ev[-1]["run"]["steps"]}
+    assert steps == seen

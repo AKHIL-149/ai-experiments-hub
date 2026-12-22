@@ -47,7 +47,7 @@ export function applyEvent(state, ev) {
     let next;
     if (ev.event === "start") next = { ...row, status: "running", start: ev.t };
     else if (ev.event === "done" || ev.event === "failed" || ev.event === "skipped") {
-      next = { ...row, status: ev.status, end: ev.t, service: ev.service || row.service, kind: ev.kind, message: ev.message || "", viaFallback: !!ev.via_fallback };
+      next = { ...row, status: ev.status, end: ev.t, service: ev.service || row.service, source: ev.source || row.source, kind: ev.kind, message: ev.message || "", viaFallback: !!ev.via_fallback };
       if (next.start === null) next.start = ev.t;         // a skipped step never started
     } else return state;
     return { ...state, rows: { ...state.rows, [ev.step]: next } };
@@ -59,7 +59,7 @@ export function applyEvent(state, ev) {
       for (const s of run.steps) {
         const row = rows[s.id];
         if (!row) continue;
-        rows[s.id] = { ...row, status: s.status, service: s.service, kind: s.kind, message: s.message, viaFallback: s.via_fallback, retries: s.retries,
+        rows[s.id] = { ...row, status: s.status, service: s.service, source: s.source || row.source, kind: s.kind, message: s.message, viaFallback: s.via_fallback, retries: s.retries,
           cache: s.cache, costEur: s.cost_eur, savedEur: s.saved_eur, ageS: s.age_s, start: s.started_s, end: s.started_s + s.elapsed_s,
           detail: describeArgs(s.args) || row.detail };
       }
@@ -75,6 +75,7 @@ export function badges(row) {
   if (row.status === "ok" && row.cache === "hit") out.push({ text: "remembered, free", tone: "good" });
   else if (row.status === "ok" && row.cache === "shared") out.push({ text: "shared with an identical call, free", tone: "good" });
   else if (row.status === "ok" && row.cache === "stale") out.push({ text: "older answer (service down)", tone: "warn" });
+  if (row.status === "ok" && row.source === "live" && row.cache !== "hit" && row.cache !== "shared" && row.cache !== "stale") out.push({ text: "real data, free", tone: "good" });
   if (row.viaFallback) out.push({ text: "backup service used", tone: "warn" });
   if (row.retries > 0) out.push({ text: `retried ${row.retries}×`, tone: "warn" });
   return out;

@@ -119,3 +119,24 @@ describe("gaps", () => {
     expect(s.rows.s2.end).toBeCloseTo(0.5);
   });
 });
+
+describe("real data and cost", () => {
+  it("says a finished real step was free, but not when it came from memory", () => {
+    const base = { status: "ok", source: "live", cache: "miss" };
+    expect(badges(base).map((b) => b.text)).toContain("real data, free");
+    expect(badges({ ...base, cache: "hit" }).map((b) => b.text)).toEqual(["remembered, free"]);
+    expect(badges({ ...base, cache: "shared" }).map((b) => b.text)).not.toContain("real data, free");
+    expect(badges({ ...base, cache: "stale" }).map((b) => b.text)).not.toContain("real data, free");
+    expect(badges({ ...base, source: "pretend" }).map((b) => b.text)).toEqual([]);
+    expect(badges({ ...base, status: "failed" }).map((b) => b.text)).toEqual([]);
+  });
+
+  it("keeps the source from the live event and takes it from the final result", () => {
+    let s = applyEvent(emptyRun(), PLAN);
+    s = applyEvent(s, { type: "event", event: "done", step: "s1", status: "ok", service: "weather", source: "live", t: 0.3 });
+    expect(s.rows.s1.source).toBe("live");
+    s = applyEvent(s, { type: "result", run: { steps: [{ id: "s1", status: "ok", source: "pretend", started_s: 0, elapsed_s: 0.3, args: {} }, { id: "s2", status: "ok", started_s: 0, elapsed_s: 0.3, args: {} }] }, answer: null });
+    expect(s.rows.s1.source).toBe("pretend");
+    expect(s.rows.s2.source).toBeUndefined();
+  });
+});

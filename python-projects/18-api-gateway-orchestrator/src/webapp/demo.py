@@ -14,6 +14,7 @@ from typing import Any, AsyncIterator, Callable
 import httpx
 
 from ..cache import CachedGateway, CachePolicy, MemoryStore, PriceList
+from ..cache.policy import DEFAULT_PRICES
 from ..catalog import Catalog, fetch_spec
 from ..gateway import Gateway, RetryPolicy
 from ..live import SOURCES, live_apps, new_client
@@ -134,6 +135,13 @@ class Demo:
             gw.add_service(name, client)
         self.gateway = gw
         self.cached = CachedGateway(gw, MemoryStore(), policy=CachePolicy(), prices=PriceList())
+        self._apply_prices()
+
+    def _apply_prices(self) -> None:
+        """A real public service is free to use here, so it costs nothing; only the invented services keep their illustrative price
+        per request (the prices are not real money either way, they exist to show what remembering saves)."""
+        for name in SERVICE_NAMES:
+            self.cached.prices.per_call[name] = 0.0 if self.sources[name] == "live" else DEFAULT_PRICES[name]
 
     @property
     def today_(self) -> date:
@@ -193,6 +201,7 @@ class Demo:
                 raise DemoError("Live data is switched off for this demo.")
         if self.sources[name] != source:
             self.sources[name] = source
+            self._apply_prices()
             await self.cached.clear()                     # an answer from the other source must not be served as if it were this one's
         return self.service_row(name)
 
@@ -261,7 +270,10 @@ class Demo:
                     getter = asyncio.ensure_future(queue.get())
                     done, _ = await asyncio.wait({getter, task}, return_when=asyncio.FIRST_COMPLETED)
                     if getter in done:
-                        yield {"type": "event", **getter.result()}
+                        ev = getter.result()
+                        if ev.get("service") in self.sources:
+                            ev = {**ev, "source": self.sources[ev["service"]]}
+                        yield {"type": "event", **ev}
                     else:
                         getter.cancel()
                 run = task.result()
@@ -269,6 +281,10 @@ class Demo:
                 task.cancel()
                 raise
             ans = build_answer(planned.plan, run)
-            yield {"type": "result", "run": run.to_dict(), "ledger": await self.cached.snapshot(),
+            run_dict = run.to_dict()
+            for step in run_dict.get("steps", []):
+                if step.get("service") in self.sources:
+                    step["source"] = self.sources[step["service"]]
+            yield {"type": "result", "run": run_dict, "ledger": await self.cached.snapshot(),
                    "answer": {"headline": ans.headline, "lines": ans.lines, "problems": ans.problems, "notes": ans.notes,
                               "checks": [c.to_dict() for c in ans.checks], "complete": ans.complete, "cost": ans.cost, "text": ans.text}}

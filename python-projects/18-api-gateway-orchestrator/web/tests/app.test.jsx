@@ -8,7 +8,7 @@ const SERVICES = [
   ["weather", "Sunny Weather"], ["flights", "SkyScanner Lite"], ["hotels_a", "StayWell hotels"], ["hotels_b", "RoomFinder hotels"],
   ["currency", "Currency desk"], ["events", "City events"],
 ].map(([name, title]) => ({ name, title, source: ["weather", "currency", "events"].includes(name) ? "live" : "pretend",
-  can_live: ["weather", "currency", "events"].includes(name), provider: ["weather", "currency", "events"].includes(name) ? "Provider " + name : null, mode: "ok", status: 503, delay_s: 0, calls: 0, injected: 0, breaker: "closed", price_eur: 0.01, capabilities: [] }));
+  can_live: ["weather", "currency", "events"].includes(name), provider: ["weather", "currency", "events"].includes(name) ? "Provider " + name : null, mode: "ok", status: 503, delay_s: 0, calls: 0, injected: 0, breaker: "closed", price_eur: ["weather", "currency", "events"].includes(name) ? 0 : 0.01, capabilities: [] }));
 
 const LEDGER = { requests: 0, spent_eur: 0, saved_eur: 0, hits: 0, misses: 0, stale: 0, shared: 0, hit_rate: 0, entries: 0, store: "memory", per_service: {} };
 
@@ -421,5 +421,22 @@ describe("real or invented data", () => {
     install();
     await ready();
     expect(screen.getByText(/flights and hotels have no free real source/)).toBeInTheDocument();
+  });
+});
+
+describe("what things cost", () => {
+  it("says which services are free and which have an illustrative price", async () => {
+    install();
+    await ready();
+    expect(within(screen.getByTestId("service-weather")).getByText("0 calls · free")).toBeInTheDocument();
+    expect(within(screen.getByTestId("service-flights")).getByText(/1\.0 cents a call \(illustrative\)/)).toBeInTheDocument();
+  });
+
+  it("marks a finished step from a real source as free", async () => {
+    install({ askEvents: [PLAN, { type: "event", event: "start", step: "s1", t: 0 },
+      { type: "event", event: "done", step: "s1", status: "ok", service: "weather", source: "live", t: 0.3 }, resultFor()] });
+    await ready();
+    await userEvent.click(screen.getByRole("button", { name: "Weather in Rome?" }));
+    expect(await screen.findAllByText("real data, free")).not.toHaveLength(0);
   });
 });

@@ -38,7 +38,7 @@ export default function Dials({ state, onService, onSource, onDials, onClearCach
             <div className="svc-head">
               <strong>{s.title}</strong>
               {s.breaker !== "closed" && <span className="badge warn">circuit {s.breaker}</span>}
-              <span className="note">{s.calls} calls</span>
+              <span className="note">{s.calls} calls · {s.price_eur > 0 ? `${money(s.price_eur)} a call (illustrative)` : "free"}</span>
             </div>
             <div className="source">
               <span className={`badge ${s.source === "live" ? "live" : ""}`}>{s.source === "live" ? `Real data · ${s.provider}` : "Invented data"}</span>
