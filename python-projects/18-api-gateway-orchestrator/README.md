@@ -27,9 +27,9 @@ Start the page with `python -m src.webapp` and open http://127.0.0.1:8018. The t
 
 ## Video tour
 
-[![Trip concierge: narrated tour](docs/trip-concierge-tour.jpg)](docs/trip-concierge-tour.mp4)
+https://github.com/user-attachments/assets/75404d07-94e9-4eb8-9a89-2417189f6d85
 
-A 2-minute-20-second narrated walkthrough ([`docs/trip-concierge-tour.mp4`](docs/trip-concierge-tour.mp4), 4.4 MB, 1280x800). It was recorded in a scripted
+A 2-minute-20-second narrated walkthrough ([`docs/trip-concierge-tour.mp4`](docs/trip-concierge-tour.mp4), 4.4 MB, 1280x800; the player above is the same file, uploaded through GitHub's editor so that it plays here; [poster image](docs/trip-concierge-tour.jpg)). It was recorded in a scripted
 headless browser against the running page (`python -m src.webapp`), with the real weather, rates and holidays of the day it was recorded
 (22 December 2026), and it shows: asking for a weekend in Lisbon and watching the steps run together; which services use real data and which are invented;
 breaking the hotel service and asking again (backup company, "retried 2x"); both hotel companies down (the rest still answers, the budget "could not be checked");
