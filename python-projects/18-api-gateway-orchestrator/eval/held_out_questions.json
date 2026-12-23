@@ -1,6 +1,6 @@
 {
  "today": "2026-12-21",
- "note": "HELD-OUT: written before the planners were run on them and never used to tune either planner. Report results exactly as they come out; do not fix the planners against this file (if one is fixed anyway, say the set is no longer held-out).",
+ "note": "HELD-OUT, ROUND 1: written before the planners were run on it. Its first results (rules 58/65) were then used to fix the rule planner's vocabulary (planes, francs, capital-letter currency codes, 'anything on'), so it is NO LONGER held-out for the rule planner: the after-fix numbers on it are not honest scores. The honest score is on held_out_2_questions.json.",
  "questions": [
   {
    "q": "What will the weather be like in Madrid on 2027-02-14?",

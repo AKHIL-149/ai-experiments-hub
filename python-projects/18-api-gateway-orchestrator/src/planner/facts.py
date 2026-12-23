@@ -17,9 +17,10 @@ WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 
 CURRENCIES = {"eur": "EUR", "euro": "EUR", "euros": "EUR", "€": "EUR",
               "usd": "USD", "dollar": "USD", "dollars": "USD", "$": "USD",
               "gbp": "GBP", "pound": "GBP", "pounds": "GBP", "£": "GBP",
-              "chf": "CHF", "franc": "CHF", "francs": "CHF",
+              "chf": "CHF", "franc": "CHF", "francs": "CHF", "swiss franc": "CHF", "swiss francs": "CHF",
+              "sterling": "GBP", "quid": "GBP",
               "jpy": "JPY", "yen": "JPY", "inr": "INR", "rupee": "INR", "rupees": "INR"}
-_CUR = r"(?:(?:euros?|eur|usd|dollars?|gbp|pounds?|chf|francs?|jpy|yen|inr|rupees?)(?![a-z])|€|\$|£)"   # whole words, longest first
+_CUR = r"(?:(?:euros?|eur|usd|dollars?|gbp|pounds?|sterling|quid|chf|swiss\s+francs?|francs?|jpy|yen|inr|rupees?)(?![a-z])|€|\$|£)"   # whole words, longest first
 _MON = "(?:" + "|".join(sorted(MONTHS, key=len, reverse=True)) + ")"
 _NUM = r"\d[\d,]*(?:\.\d+)?"
 
@@ -29,7 +30,7 @@ def number(text: str) -> float:
 
 
 def currency_code(word: str) -> str | None:
-    return CURRENCIES.get(word.strip().lower())
+    return CURRENCIES.get(re.sub(r"\s+", " ", word.strip().lower()))
 
 
 # ---- cities -------------------------------------------------------------------------------
@@ -46,7 +47,7 @@ def find_cities(text: str, cities: list[str]) -> list[tuple[str, int]]:
 _NOT_PLACES = set(MONTHS) | set(WEEKDAYS) | {"the", "a", "an", "my", "our", "your", "this", "next", "last", "tomorrow",
                                               "today", "tonight", "euros", "euro", "dollars", "dollar", "pounds",
                                               "pound", "yen", "i", "it", "we", "you", "me", "us", "them", "there",
-                                              "here", "that", "these", "those", "one", "two", "three", "four"}
+                                              "here", "that", "these", "those", "one", "two", "three", "four", "swiss"}
 
 
 def unknown_places(text: str, cities: list[str]) -> list[str]:
@@ -56,7 +57,7 @@ def unknown_places(text: str, cities: list[str]) -> list[str]:
     for m in re.finditer(r"\b(?:in|to|from|visit|visiting|near|around)\s+([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)?)", text):
         word = m.group(1)
         first = word.split()[0].lower()
-        if word.lower() in known or first in _NOT_PLACES or first in known:
+        if word.lower() in known or first in _NOT_PLACES or first in known or first in CURRENCIES:       # "in INR" is a currency, not a place
             continue
         out.append(word)
     return out
@@ -255,6 +256,11 @@ def parse_conversion(text: str) -> tuple[float | None, str, str] | None:
             src, dst = currency_code(m.group(src_group)), currency_code(m.group(3))
             if src and dst and src != dst:
                 return number(amount), src, dst
+    # the other way round: "how many francs is 200 pounds?" (the answer's currency comes first)
+    for m in re.finditer(rf"\bhow\s+(?:many|much)\s+({_CUR})\s+(?:is|are|in|for)\s+({_CUR})?\s*({_NUM})\s*({_CUR})?", low):
+        dst, src = currency_code(m.group(1)), currency_code(m.group(2) or m.group(4) or "")
+        if src and dst and src != dst:
+            return number(m.group(3)), src, dst
     return None
 
 

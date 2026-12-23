@@ -1,0 +1,506 @@
+{
+ "today": "2026-12-21",
+ "note": "HELD-OUT, ROUND 2: written after the first held-out set (held_out_questions.json) was used to fix the planner's vocabulary, and written BEFORE running either planner on it. Never tune on it. If a planner is changed after seeing its results, say this set is spent too.",
+ "questions": [
+  {
+   "q": "Will it be windy in Madrid on 2027-03-18?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Madrid",
+      "date": "2027-03-18"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Is it going to be chilly in Paris tomorrow?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Paris",
+      "date": "2026-12-22"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "How cloudy will Berlin be on 5 April?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Berlin",
+      "date": "2027-04-05"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "sunshine forecast for Lisbon on 2027-05-30",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Lisbon",
+      "date": "2027-05-30"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Any airline tickets from Rome to Madrid on 2027-08-09?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "Rome",
+      "destination": "Madrid",
+      "date": "2027-08-09"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Look up planes from Paris to Lisbon on 2027-09-14",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "Paris",
+      "destination": "Lisbon",
+      "date": "2027-09-14"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "flight prices Porto to Berlin 11 March",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "Porto",
+      "destination": "Berlin",
+      "date": "2027-03-11"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "What does it cost to fly from London to Barcelona on 2027-10-02?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "London",
+      "destination": "Barcelona",
+      "date": "2027-10-02"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Cheapest airfare Madrid to Rome on 2027-01-20",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "Madrid",
+      "destination": "Rome",
+      "date": "2027-01-20"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Is there an inn in Porto from 2027-06-18 for 2 nights?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "hotel.search",
+     "args": {
+      "city": "Porto",
+      "start_date": "2027-06-18",
+      "nights": 2
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "somewhere to stay in London for 4 nights from 2027-02-22",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "hotel.search",
+     "args": {
+      "city": "London",
+      "start_date": "2027-02-22",
+      "nights": 4
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Hotels in Rome from 12 May for a week, under 130 euros per night",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "hotel.search",
+     "args": {
+      "city": "Rome",
+      "start_date": "2027-05-12",
+      "nights": 7,
+      "max_price_per_night": 130
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Need a bed in Berlin on 2027-04-14 for 1 night",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "hotel.search",
+     "args": {
+      "city": "Berlin",
+      "start_date": "2027-04-14",
+      "nights": 1
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Is anything happening in Paris on 2027-05-08?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Paris",
+      "date_from": "2027-05-08",
+      "date_to": "2027-05-08"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Any exhibitions in Madrid between 2027-03-01 and 2027-03-05?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Madrid",
+      "date_from": "2027-03-01",
+      "date_to": "2027-03-05"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "something to do in Barcelona tomorrow",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Barcelona",
+      "date_from": "2026-12-22",
+      "date_to": "2026-12-22"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Gigs in Berlin from 2027-06-10 to 2027-06-12",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Berlin",
+      "date_from": "2027-06-10",
+      "date_to": "2027-06-12"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "How many pounds is 300 euros?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "currency.convert",
+     "args": {
+      "amount": 300,
+      "from": "EUR",
+      "to": "GBP"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "What is 90 Swiss francs in euros?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "currency.convert",
+     "args": {
+      "amount": 90,
+      "from": "CHF",
+      "to": "EUR"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Convert 2000 JPY to USD",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "currency.convert",
+     "args": {
+      "amount": 2000,
+      "from": "JPY",
+      "to": "USD"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "40 euros in rupees",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "currency.convert",
+     "args": {
+      "amount": 40,
+      "from": "EUR",
+      "to": "INR"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "How many dollars is 500 yen?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "currency.convert",
+     "args": {
+      "amount": 500,
+      "from": "JPY",
+      "to": "USD"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "What are today's exchange rates?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "currency.rates",
+     "args": {}
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Weather in Paris and a plane from Berlin to Paris on 2027-04-20",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Paris",
+      "date": "2027-04-20"
+     }
+    },
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "Berlin",
+      "destination": "Paris",
+      "date": "2027-04-20"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Anything on in Rome on 2027-05-22 and the weather there that day",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Rome",
+      "date_from": "2027-05-22",
+      "date_to": "2027-05-22"
+     }
+    },
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Rome",
+      "date": "2027-05-22"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "How many francs is 60 euros, and what's the weather in Lisbon on 2027-02-12?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "currency.convert",
+     "args": {
+      "amount": 60,
+      "from": "EUR",
+      "to": "CHF"
+     }
+    },
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Lisbon",
+      "date": "2027-02-12"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Plan a weekend in Madrid",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {}
+    },
+    {
+     "name": "hotel.search",
+     "args": {}
+    },
+    {
+     "name": "events.list",
+     "args": {}
+    }
+   ],
+   "match": "capabilities"
+  },
+  {
+   "q": "Plan a trip to Paris from Porto on 2027-05-27 for 3 nights",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {}
+    },
+    {
+     "name": "hotel.search",
+     "args": {}
+    },
+    {
+     "name": "events.list",
+     "args": {}
+    },
+    {
+     "name": "flight.search",
+     "args": {}
+    }
+   ],
+   "match": "capabilities"
+  },
+  {
+   "q": "Reserve me a room in Rome",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Please pay for the hotel in Madrid",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "What's the weather in Sydney?",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Translate good morning into French",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Hotels in Lisbon for last Tuesday",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Email the forecast for Berlin to my team",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Flights to Paris on 2027-06-01",
+   "status": "clarify",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Is it going to rain?",
+   "status": "clarify",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Hotel for 2 nights",
+   "status": "clarify",
+   "steps": [],
+   "match": "status"
+  }
+ ]
+}

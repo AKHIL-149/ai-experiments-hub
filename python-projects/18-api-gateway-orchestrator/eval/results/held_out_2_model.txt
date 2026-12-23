@@ -1,0 +1,12 @@
+planner: model    questions: 37
+  right outcome (plan / refuse / ask): 32/37
+  right jobs chosen:                   24/28
+  exact plans (jobs and every value):  24/26
+  MISS: 'How cloudy will Berlin be on 5 April?': expected plan, got refused
+  MISS: 'Anything on in Rome on 2027-05-22 and the weather there that day': expected plan, got plan (jobs right: False, values right: False)
+  MISS: 'Plan a weekend in Madrid': expected plan, got plan (jobs right: False, values right: None)
+  MISS: 'Plan a trip to Paris from Porto on 2027-05-27 for 3 nights': expected plan, got plan (jobs right: False, values right: None)
+  MISS: 'Translate good morning into French': expected refused, got plan
+  MISS: 'Flights to Paris on 2027-06-01': expected clarify, got refused
+  MISS: 'Is it going to rain?': expected clarify, got plan
+  MISS: 'Hotel for 2 nights': expected clarify, got refused
