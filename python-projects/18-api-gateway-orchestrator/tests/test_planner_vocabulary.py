@@ -142,3 +142,94 @@ def test_the_model_planner_refuses_the_past_without_asking_the_model():
     planner.cities, planner.chat, planner.today = CITIES, chat, TODAY
     r = asyncio.run(planner.plan("Hotels in Lisbon for last Tuesday"))
     assert r.status == "refused" and "'last tuesday' has already passed" in r.message
+
+
+# ---- "the last Friday of January", and a month with no day -----------------------------------------------------------
+
+@pytest.mark.parametrize("phrase,first,last", [
+    ("the first Monday of March", "2027-03-01", "2027-03-01"), ("the 1st Monday of March", "2027-03-01", "2027-03-01"),
+    ("the second Friday in April", "2027-04-09", "2027-04-09"), ("the 2nd Friday in April", "2027-04-09", "2027-04-09"),
+    ("the third Sunday of June", "2027-06-20", "2027-06-20"), ("the 3rd Sunday of June", "2027-06-20", "2027-06-20"),
+    ("the fourth Thursday of November", "2027-11-25", "2027-11-25"), ("the 4th Thursday of November", "2027-11-25", "2027-11-25"),
+    ("the last Friday of January", "2027-01-29", "2027-01-29"), ("the last Friday of Jan 2028", "2028-01-28", "2028-01-28"),
+    ("the last day of February", "2027-02-28", "2027-02-28"), ("the last day of February 2028", "2028-02-29", "2028-02-29"),
+    ("the final day of April", "2027-04-30", "2027-04-30"), ("the first day of May", "2027-05-01", "2027-05-01"),
+    ("the second day of May", "2027-05-02", "2027-05-02"),
+    ("the last weekend of May", "2027-05-28", "2027-05-30"), ("the first weekend in July", "2027-07-02", "2027-07-04"),
+    ("the last weekend of October", "2027-10-29", "2027-10-31"),       # 31 October 2027 is a Sunday
+    ("the last weekend of July 2027", "2027-07-23", "2027-07-25"),     # 31 July is a Saturday whose Sunday is in August
+    ("the first week of September", "2027-09-01", "2027-09-07"), ("the second week of September", "2027-09-08", "2027-09-14"),
+    ("the last week of October", "2027-10-25", "2027-10-31"),
+    ("the last Friday of December", "2026-12-25", "2026-12-25"),       # still ahead this year
+    ("the first Monday of December", "2027-12-06", "2027-12-06"),      # gone this year, so next year's
+    ("the last Friday of this month", "2026-12-25", "2026-12-25"), ("the last Friday of the month", "2026-12-25", "2026-12-25"),
+    ("the first Tuesday of next month", "2027-01-05", "2027-01-05"),
+    ("the last week of this month", "2026-12-25", "2026-12-31"),
+])
+def test_a_day_described_by_its_place_in_a_month(phrase, first, last):
+    d = F.parse_dates(f"Weather in Rome on {phrase}", TODAY)
+    assert (d.first.isoformat(), d.last.isoformat(), d.past, d.exact) == (first, last, False, True)
+    assert any(first in n for n in d.notes), d.notes
+
+
+def test_next_month_in_december_and_in_other_months():
+    assert F.parse_dates("first Monday of next month", date(2027, 3, 10)).first == date(2027, 4, 5)
+    assert F.parse_dates("first Monday of this month", date(2027, 3, 1)).first == date(2027, 3, 1)
+
+
+def test_a_part_gone_week_starts_today():
+    d = F.parse_dates("the last week of December", date(2026, 12, 28))
+    assert (d.first.isoformat(), d.last.isoformat()) == ("2026-12-28", "2026-12-31")
+
+
+@pytest.mark.parametrize("q", ["the last Friday of January 2026", "the first Monday of this month"])
+def test_a_described_day_that_has_gone_is_refused(q):
+    r = P.plan_sync(f"Weather in Paris on {q}")
+    assert r.status == "refused" and "has already passed" in r.message
+
+
+def test_a_weekend_of_a_month_is_two_nights():
+    assert steps("Hotels in Rome the first weekend in July") == [("hotel.search", {"city": "Rome", "start_date": "2027-07-02", "nights": 2})]
+
+
+@pytest.mark.parametrize("q,month", [
+    ("in February", "February"), ("sometime in June", "June"), ("in mid-August", "August"), ("at the end of September", "September"),
+    ("in January", "January"), ("in April", "April"), ("in July", "July"), ("in October", "October"), ("in November", "November"),
+    ("in December", "December"), ("in May", "May"), ("in March", "March"), ("early May", "May"), ("late March", "March"),
+    ("mid May", "May"), ("mid-May", "May"), ("mid-March", "March"), ("during March", "March"), ("end of May", "May"), ("start of March", "March"), ("next month", "next month"),
+    ("this month", "this month"),
+])
+def test_a_month_without_a_day_is_asked_about(q, month):
+    r = P.plan_sync(f"Weather in Rome {q}?")
+    assert r.status == "clarify" and f"Which date in {month} do you mean" in r.message, (r.status, r.message)
+
+
+@pytest.mark.parametrize("q", ["May I see the weather in Rome tomorrow?", "Weather for the march in Lisbon tomorrow"])
+def test_may_and_march_as_ordinary_words_are_not_months(q):
+    assert F.vague_month(q) is None
+
+
+def test_a_month_does_not_matter_when_no_date_is_needed():
+    assert P.plan_sync("Exchange rates in January").status == "plan"
+
+
+def test_the_model_planner_is_told_the_right_day():
+    from src.planner.llm import grounding_problems
+    from src.planner.plan import Plan, Step
+
+    def problems(day, q="Weather in Rome on the last Friday of January"):
+        return grounding_problems(Plan(question=q, steps=[Step("s1", "weather.forecast", {"city": "Rome", "date": day}, "")]), q, CITIES, TODAY)
+
+    assert problems("2027-01-29") == []
+    for wrong in ("2027-01-28", "2027-01-30"):
+        assert "The question means 2027-01-29. Use that" in problems(wrong)[0]
+    weekend = "Events in Rome the first weekend in July"
+    assert problems("2027-07-04", "Weather in Rome the first weekend in July") == []
+    assert "2027-07-02 to 2027-07-04" in problems("2027-07-09", "Weather in Rome the first weekend in July")[0]
+
+
+def test_a_weekend_of_a_month_already_under_way_keeps_its_two_nights():
+    saturday = date(2026, 12, 26)
+    d = F.parse_dates("the last weekend of December", saturday)
+    assert (d.first.isoformat(), d.last.isoformat(), d.weekend) == ("2026-12-26", "2026-12-27", True)
+    assert F.parse_nights("hotels the last weekend of December", d)[0] == 2

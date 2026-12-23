@@ -1,0 +1,288 @@
+{
+ "today": "2026-12-21",
+ "note": "HELD-OUT, ROUND 4: written before the fix for dates like 'the last Friday of January', by someone who knew that bug, so it is not blind. Never tune on it.",
+ "questions": [
+  {
+   "q": "Weather in Rome on the first Monday of March 2027",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Rome",
+      "date": "2027-03-01"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Flights from Madrid to Porto on the second Friday in April",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "Madrid",
+      "destination": "Porto",
+      "date": "2027-04-09"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "What's the forecast for Berlin on the third Sunday of June?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Berlin",
+      "date": "2027-06-20"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Will it rain in London on the fourth Thursday of November 2027?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "London",
+      "date": "2027-11-25"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Flights Paris to Rome on the last Saturday in February",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "Paris",
+      "destination": "Rome",
+      "date": "2027-02-27"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Weather in Madrid on the final day of April",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Madrid",
+      "date": "2027-04-30"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Forecast for Porto on the first day of May",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Porto",
+      "date": "2027-05-01"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Anything on in Barcelona the last weekend of May?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Barcelona",
+      "date_from": "2027-05-28",
+      "date_to": "2027-05-30"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Events in Lisbon the first weekend in July",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Lisbon",
+      "date_from": "2027-07-02",
+      "date_to": "2027-07-04"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Events in Paris during the first week of September",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Paris",
+      "date_from": "2027-09-01",
+      "date_to": "2027-09-07"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "What's on in Rome in the last week of October?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Rome",
+      "date_from": "2027-10-25",
+      "date_to": "2027-10-31"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Hotels in Berlin from the last Friday of August for 2 nights",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "hotel.search",
+     "args": {
+      "city": "Berlin",
+      "start_date": "2027-08-27",
+      "nights": 2
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Weather in Lisbon on the last Friday of this month",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Lisbon",
+      "date": "2026-12-25"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Flights from London to Madrid on the first Tuesday of next month",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "London",
+      "destination": "Madrid",
+      "date": "2027-01-05"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Weather in Paris on the last Friday of January 2026",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "What's the weather in Rome in February?",
+   "status": "clarify",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Flights from Porto to Berlin sometime in June",
+   "status": "clarify",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Hotels in London in mid-August",
+   "status": "clarify",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Events in Madrid at the end of September",
+   "status": "clarify",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Weather in Berlin next month",
+   "status": "clarify",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Weather in Paris on 3 March",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Paris",
+      "date": "2027-03-03"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "May I see the weather in Rome tomorrow?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Rome",
+      "date": "2026-12-22"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Will the march in Lisbon get rained on tomorrow?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Lisbon",
+      "date": "2026-12-22"
+     }
+    }
+   ],
+   "match": "full"
+  }
+ ]
+}

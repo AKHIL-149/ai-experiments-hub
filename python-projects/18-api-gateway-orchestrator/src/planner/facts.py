@@ -102,6 +102,7 @@ class Dates:
     weekend: bool = False
     past: bool = False
     said: str = ""                      # the words that put it in the past, when no date can be read from them
+    exact: bool = False                 # worked out from a phrase like "the last Friday of January"
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -131,6 +132,55 @@ def upcoming_weekday(today: date, weekday: int, *, include_today: bool = False) 
     if ahead == 0 and not include_today:
         ahead = 7
     return today + timedelta(days=ahead)
+
+
+_ORDINALS = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "fourth": 3, "4th": 3, "last": -1, "final": -1}
+_OF_MONTH = re.compile(r"\b(" + "|".join(_ORDINALS) + r")\s+(" + "|".join(WEEKDAYS) + r"|weekend|week|day)\s+(?:of|in)\s+"
+                       r"(?:(" + _MON + r")\b(?:,?\s+(\d{4}))?|(this|next|the)\s+month\b)")
+# A month with no day in it. "may" and "march" are also ordinary words, so they need "in", "mid" and the like before them.
+_VAGUE = re.compile(r"\b(january|february|april|june|july|august|september|october|november|december|(?:this|next)\s+month)\b"
+                    r"|\b(?:in|of|early|late|mid|during)[\s-]+(may|march)\b")
+
+
+def _in_month(which: int, what: str, year: int, month: int) -> tuple[date, date]:
+    """(first, last) day meant by e.g. the last Friday (or weekend, week, day) of a month."""
+    days = [date(year, month, 1) + timedelta(days=i) for i in range(31)]
+    days = [d for d in days if d.month == month]
+    if what in WEEKDAYS:
+        d = [d for d in days if d.weekday() == WEEKDAYS[what]][which]
+        return d, d
+    if what == "day":
+        return days[which], days[which]
+    if what == "weekend":               # Friday to Sunday, with the Saturday and Sunday both inside the month
+        sat = [d for d in days if d.weekday() == 5 and (d + timedelta(days=1)).month == month][which]
+        return sat - timedelta(days=1), sat + timedelta(days=1)
+    start = days[-7] if which == -1 else days[7 * which]
+    return start, start + timedelta(days=6)
+
+
+def _month_phrase(m: re.Match, today: date) -> Dates:
+    which, what = _ORDINALS[m.group(1)], m.group(2)
+    if m.group(5):                      # this month, next month
+        month = today.month % 12 + 1 if m.group(5) == "next" else today.month
+        year = today.year + (m.group(5) == "next" and today.month == 12)
+        first, last = _in_month(which, what, year, month)
+    else:
+        month = MONTHS[m.group(3)]
+        year = int(m.group(4)) if m.group(4) else today.year
+        first, last = _in_month(which, what, year, month)
+        if not m.group(4) and last < today:
+            first, last = _in_month(which, what, year + 1, month)
+    if last < today:
+        return Dates(first=first, last=last, past=True)
+    first = max(first, today)
+    meant = first.isoformat() + (f" to {last.isoformat()}" if last > first else "")
+    return Dates(first=first, last=last, weekend=what == "weekend", exact=True, notes=[f"'{m.group(0)}' taken as {meant}"])
+
+
+def vague_month(text: str) -> str | None:
+    """The month named without a day, if any: guessing a day for it would answer a different question."""
+    m = _VAGUE.search(text.lower())
+    return (m.group(1) or m.group(2)) if m else None
 
 
 def parse_dates(text: str, today: date) -> Dates:
@@ -176,6 +226,9 @@ def parse_dates(text: str, today: date) -> Dates:
         out.first, out.last = found[0], found[-1]
         out.past = out.first < today
         return out
+
+    if m := _OF_MONTH.search(low):
+        return _month_phrase(m, today)
 
     if re.search(r"\b(?:yesterday|last night)\b", low):
         out.first = out.last = today - timedelta(days=1)

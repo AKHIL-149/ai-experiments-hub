@@ -1,0 +1,24 @@
+planner: rules    questions: 23
+  right outcome (plan / refuse / ask): 16/23
+  right jobs chosen:                   16/17
+  exact plans (jobs and every value):  3/17
+  MISS: 'Weather in Rome on the first Monday of March 2027': expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Flights from Madrid to Porto on the second Friday in April': expected plan, got plan (jobs right: True, values right: False)
+  MISS: "What's the forecast for Berlin on the third Sunday of June?": expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Will it rain in London on the fourth Thursday of November 2027?': expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Flights Paris to Rome on the last Saturday in February': expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Weather in Madrid on the final day of April': expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Forecast for Porto on the first day of May': expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Anything on in Barcelona the last weekend of May?': expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Events in Lisbon the first weekend in July': expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Events in Paris during the first week of September': expected plan, got plan (jobs right: True, values right: False)
+  MISS: "What's on in Rome in the last week of October?": expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Hotels in Berlin from the last Friday of August for 2 nights': expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Flights from London to Madrid on the first Tuesday of next month': expected plan, got plan (jobs right: True, values right: False)
+  MISS: 'Weather in Paris on the last Friday of January 2026': expected refused, got plan
+  MISS: "What's the weather in Rome in February?": expected clarify, got plan
+  MISS: 'Flights from Porto to Berlin sometime in June': expected clarify, got plan
+  MISS: 'Hotels in London in mid-August': expected clarify, got plan
+  MISS: 'Events in Madrid at the end of September': expected clarify, got plan
+  MISS: 'Weather in Berlin next month': expected clarify, got plan
+  MISS: 'Will the march in Lisbon get rained on tomorrow?': expected plan, got refused

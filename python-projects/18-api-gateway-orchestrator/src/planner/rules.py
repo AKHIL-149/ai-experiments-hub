@@ -66,6 +66,9 @@ class RulePlanner:
         add = lambda name, args, why: steps.append(Step(f"s{len(steps) + 1}", name, args, why))
         needs_date = bool(wants & {"weather", "flight", "hotel", "events"})
         if needs_date and not dates.first:
+            if month := F.vague_month(text):
+                when = month if month.endswith("month") else month.title()
+                return self._no(CLARIFY, f"Which date in {when} do you mean? For example: the 12th, or the last Friday.")
             sat = F.upcoming_weekday(self.today, 5)
             dates.first = dates.last = sat
             plan.notes.append(f"No date was given, so I used the next Saturday ({sat.isoformat()}).")

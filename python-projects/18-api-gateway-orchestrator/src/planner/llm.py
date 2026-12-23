@@ -133,7 +133,8 @@ def grounding_problems(plan: Plan, question: str, cities: list[str], today: date
     way a small model goes wrong: it answers a question that was not asked."""
     low = question.lower()
     out: list[str] = []
-    asked_for_date = F.parse_dates(question, today).first is not None
+    dates = F.parse_dates(question, today)
+    asked_for_date = dates.first is not None
     for step in plan.steps:
         for k, v in step.args.items():
             if k in PLACE_ARGS and isinstance(v, str) and not re.search(r"\b" + re.escape(v.lower()) + r"\b", low):
@@ -141,6 +142,9 @@ def grounding_problems(plan: Plan, question: str, cities: list[str], today: date
                            "say, call no tool and ask one short question instead")
             if isinstance(v, str) and _ISO.match(v) and not asked_for_date:
                 out.append(f"{step.id}: the question gives no date, so {k} {v} is invented. Call no tool and ask which date instead")
+            if isinstance(v, str) and _ISO.match(v) and dates.exact and not dates.first.isoformat() <= v <= dates.last.isoformat():
+                out.append(f"{step.id}: {k} {v} is the wrong date. The question means {dates.first.isoformat()}"
+                           + (f" to {dates.last.isoformat()}" if dates.last > dates.first else "") + ". Use that")
     return out
 
 
