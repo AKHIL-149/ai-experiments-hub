@@ -27,11 +27,11 @@ Start the page with `python -m src.webapp` and open http://127.0.0.1:8018. The t
 
 ## Video tour
 
-https://github.com/user-attachments/assets/75404d07-94e9-4eb8-9a89-2417189f6d85
+https://github.com/user-attachments/assets/1a5ca868-d8be-4d51-bd2f-b45b1a1ef1a1
 
-A 2-minute-20-second narrated walkthrough ([`docs/trip-concierge-tour.mp4`](docs/trip-concierge-tour.mp4), 4.4 MB, 1280x800; the player above is the same file, uploaded through GitHub's editor so that it plays here; [poster image](docs/trip-concierge-tour.jpg)). It was recorded in a scripted
+A 2-minute-34-second narrated walkthrough ([`docs/trip-concierge-tour.mp4`](docs/trip-concierge-tour.mp4), 5.0 MB, 1280x800; the player above is the same file, uploaded through GitHub's editor so that it plays here; [poster image](docs/trip-concierge-tour.jpg)). It was recorded in a scripted
 headless browser against the running page (`python -m src.webapp`), with the real weather, rates and holidays of the day it was recorded
-(22 December 2026), and it shows: asking for a weekend in Lisbon and watching the steps run together; which services use real data and which are invented;
+(23 December 2026), and it shows: asking for a weekend in Lisbon and watching the steps run together; which services use real data and which are invented;
 breaking the hotel service and asking again (backup company, "retried 2x"); both hotel companies down (the rest still answers, the budget "could not be checked");
 the same question twice from memory (1 ms, nothing paid); a booking request being refused; and the limits, including the evaluation numbers below.
 
@@ -368,7 +368,7 @@ wrong for two "plan a trip" questions. Both planners are single runs; the model 
 
 `python -m src.planner.evaluate --planner rules --file eval/held_out_2_questions.json` (and `--planner model`, which needs Ollama and takes about 6 minutes for this set) reproduce them; the raw outputs
 with every miss are in [`eval/results/`](eval/results/) (`held_out_rules_before_fix.txt` is round 1 before the fix; the others are named by set and planner). The rule planner's numbers on all three sets are pinned by a test, so
-the README cannot go stale silently. The narrated video quotes the round-1 numbers (58 and 50 of 65), which were true when it was recorded.
+the README cannot go stale silently. The narrated video quotes the round-2 numbers (35 and 32 of 37).
 
 **What this means:** the rules are the dependable default (predictable, fast, about 95% of outcomes right on questions it was not tuned on), the model is the more flexible but less accurate one on these sets, and the first 41 questions overstated both.
 Fixing the words it did not know took 58/65 to 62/65 on the same questions and, on fresh ones, it held up at 35/37: so the fix generalised, with new gaps ("bed", "last Tuesday", "the last Friday of January", "rained") still turning up, as they will.
