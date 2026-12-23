@@ -1,0 +1,6 @@
+httpx>=0.25
+websockets>=14
+redis>=5
+psycopg2-binary>=2.9
+pytest>=7
+pytest-asyncio>=0.21

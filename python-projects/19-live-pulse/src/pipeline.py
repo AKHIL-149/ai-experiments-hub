@@ -1,0 +1,91 @@
+"""Feeds -> Redis Stream -> counts in PostgreSQL."""
+from __future__ import annotations
+
+import asyncio
+import time
+
+from .bus import Bus, beat_fields, event_fields
+from .sources import FEEDS, Feed, Status, follow
+from .store import Store
+
+FLUSH_S = 0.2
+MAX_WAITING = 20_000        # if Redis is unreachable, only this many entries are held; the oldest are dropped
+
+
+class Pipeline:
+    def __init__(self, bus: Bus, store: Store, feeds: dict[str, Feed] | None = None) -> None:
+        self.bus, self.store = bus, store
+        self.feeds = FEEDS if feeds is None else feeds
+        self.status = {name: Status() for name in self.feeds}
+        self.waiting: list[dict] = []
+        self.saved = 0
+        self.problem = ""
+
+    async def emit(self, event) -> None:
+        self.waiting.append(event_fields(event))
+
+    def beat(self, mono: float, wall: float) -> None:
+        self.waiting += [beat_fields(n, wall) for n, s in self.status.items() if s.alive(mono)]
+
+    async def flush(self) -> None:
+        batch, self.waiting = self.waiting, []
+        try:
+            await self.bus.publish(batch)
+        except Exception as exc:
+            self.problem = f"cannot write to Redis: {exc}"[:200]
+            self.waiting = (batch + self.waiting)[-MAX_WAITING:]
+
+    async def drain(self, block_ms: int = 1000) -> int:
+        """Move one batch from the stream into the database."""
+        position = await asyncio.to_thread(self.store.position, self.bus.stream)
+        entries = await self.bus.read(position, block_ms=block_ms)
+        await asyncio.to_thread(self.store.save, self.bus.stream, entries)
+        self.saved += len(entries)
+        return len(entries)
+
+    async def _publisher(self) -> None:
+        last_beat = 0.0
+        while True:
+            await asyncio.sleep(FLUSH_S)
+            mono = time.monotonic()
+            if mono - last_beat >= 1.0:
+                last_beat = mono
+                self.beat(mono, time.time())
+            await self.flush()
+
+    async def _writer(self) -> None:
+        while True:
+            try:
+                await self.drain()
+                self.problem = ""
+                await asyncio.sleep(0.5)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:               # a database or Redis restart must not stop the feeds
+                self.problem = f"cannot save: {type(exc).__name__}: {exc}"[:200]
+                await asyncio.sleep(2)
+                try:
+                    if self.store.db.closed:
+                        self.store = Store(self.store.db.dsn)
+                except Exception:
+                    pass
+
+    async def run(self, seconds: float | None = None, report=None, every: float = 5.0) -> None:
+        tasks = [asyncio.create_task(follow(feed, self.status[n], self.emit)) for n, feed in self.feeds.items()]
+        tasks += [asyncio.create_task(self._publisher()), asyncio.create_task(self._writer())]
+        start = time.monotonic()
+        try:
+            while seconds is None or time.monotonic() - start < seconds:
+                await asyncio.sleep(every if seconds is None else min(every, max(0.0, seconds - (time.monotonic() - start))))
+                if report:
+                    report(self)
+        finally:
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            try:                                    # what had arrived is not thrown away on the way out
+                await self.flush()
+                while await self.drain(block_ms=10):
+                    pass
+            except Exception as exc:
+                self.problem = f"could not save the last batch: {exc}"[:200]
