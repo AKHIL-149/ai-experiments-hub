@@ -13,9 +13,9 @@ from . import facts as F
 from .guards import CAN_DO, pre_check
 from .plan import CLARIFY, MAX_STEPS, PLAN, REFUSED, Plan, PlanResult, Ref, Step
 
-WEATHER = re.compile(r"\b(weather|forecast|rain|raining|rainy|temperature|umbrella|sunny|sun|sunshine|warm|hot|cold|chilly|freezing|frost|frosty|windy|stormy|storm|cloudy|drizzle|showers|humid|snow|snowing|degrees)\b", re.I)
+WEATHER = re.compile(r"\b(weather|forecast|rain|rains|rained|raining|rainy|temperature|umbrella|sunny|sun|sunshine|warm|hot|cold|chilly|freezing|frost|frosty|windy|stormy|storm|cloudy|drizzle|showers|humid|snow|snows|snowed|snowing|snowy|degrees)\b", re.I)
 FLIGHT = re.compile(r"\b(flights?|fly|flying|airfares?|planes?|airplanes?|aeroplanes?|airlines?|(?:plane|air)\s+tickets?)\b", re.I)
-HOTEL = re.compile(r"\b(hotels?|hostels?|inns?|motels?|guesthouses?|bnb|stay|stays|staying|rooms?|accommodation|lodging|sleep)\b", re.I)
+HOTEL = re.compile(r"\b(hotels?|hostels?|inns?|motels?|guesthouses?|bnb|stay|stays|staying|rooms?|(?<!\bto )(?<!\bin )(?<!\bbefore )beds?|accommodation|lodging|sleep)\b", re.I)
 EVENTS = re.compile(r"\b(events?|what'?s\s+on|what\s+is\s+on|things\s+to\s+do|concerts?|festivals?|activities|happening|going\s+on|nightlife|exhibitions?|gigs?|(?:anything|something)\s+(?:on|to\s+do))\b", re.I)
 STRONG_TRIP = re.compile(r"\b(plan|itinerary|getaway|city\s+break|vacation|holiday)\b", re.I)
 WEAK_TRIP = re.compile(r"\b(trip|visit|visiting|weekend)\b", re.I)

@@ -110,6 +110,10 @@ class Dates:
         return 1 if not (self.first and self.last) else (self.last - self.first).days + 1
 
 
+# "Did it rain?" and "has it snowed?" ask about what happened, and only forecasts are on offer.
+_HAPPENED = re.compile(r"\b(?:did|has|had|was)\s+it\s+(?:been\s+)?(?:rain|rained|raining|snow|snowed|snowing)\b")
+
+
 def _year(day: int, month: int, year: str | None, today: date) -> date | None:
     """The date asked for. With no year, the first one that exists on or after today (so 29 February finds the next leap year)."""
     if year:
@@ -259,6 +263,8 @@ def parse_dates(text: str, today: date) -> Dates:
         if (m.group(1) or "").strip() == "next":
             d += timedelta(days=7)
         out.first = out.last = d
+    if out.first is None and (m := _HAPPENED.search(low)):
+        return Dates(past=True, said=m.group(0))
     return out
 
 
@@ -283,6 +289,8 @@ def parse_nights(text: str, dates: Dates) -> tuple[int | None, str]:
 
 
 def past_message(dates: Dates) -> str:
+    if _HAPPENED.fullmatch(dates.said):
+        return "I can only look ahead: I have no record of past weather. Ask me about today or a later day."
     when = dates.first.isoformat() if dates.first else f"'{dates.said}'"
     return f"{when} has already passed. Ask me about today or a later day."
 

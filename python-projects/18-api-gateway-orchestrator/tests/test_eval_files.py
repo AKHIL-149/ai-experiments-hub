@@ -54,9 +54,9 @@ def test_the_recorded_rule_planner_numbers_are_still_true():
         return (s["status_right"], s["right_jobs"], s["exact_plans"]), (s["questions"], s["plans_expected"], s["full_match_questions"])
     assert numbers(DEV) == ((41, 29, 26), (41, 29, 26))
     assert numbers(HELD) == ((62, 49, 44), (65, 50, 45))        # was 58 / 44 / 39 before the vocabulary fixes made with it
-    assert numbers(HELD2) == ((36, 27, 25), (37, 28, 26))        # was 35 before the past-date fix
+    assert numbers(HELD2) == ((37, 28, 26), (37, 28, 26))        # 35 at first, then the past-date and "bed" fixes
     assert numbers(HELD3) == ((22, 12, 12), (22, 12, 12))        # exact plans were 10 before the month-date fix
-    assert numbers(HELD4) == ((22, 16, 16), (23, 17, 17))
+    assert numbers(HELD4) == ((23, 17, 17), (23, 17, 17))        # 22 before "rained"
 
 
 def test_the_saved_result_files_say_the_same_thing():
@@ -65,6 +65,7 @@ def test_the_saved_result_files_say_the_same_thing():
                           ("held_out_2_rules_after_past_fix.txt", ("36/37", "27/28", "25/26")), ("held_out_3_rules_before_fix.txt", ("14/22", "12/12", "10/12")),
                           ("held_out_3_rules_after_fix.txt", ("22/22", "12/12", "10/12")),
                           ("held_out_4_rules_before_fix.txt", ("16/23", "16/17", "3/17")), ("held_out_4_rules_after_fix.txt", ("22/23", "16/17", "16/17")),
+                          ("held_out_2_rules_after_word_fix.txt", ("37/37", "28/28", "26/26")), ("held_out_4_rules_after_word_fix.txt", ("23/23", "17/17", "17/17")),
                           ("dev_rules.txt", ("41/41", "29/29", "26/26"))):
         text = (EVAL / "results" / name).read_text()
         assert all(n in text for n in numbers), name

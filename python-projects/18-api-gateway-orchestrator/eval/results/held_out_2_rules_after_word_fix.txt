@@ -1,0 +1,4 @@
+planner: rules    questions: 37
+  right outcome (plan / refuse / ask): 37/37
+  right jobs chosen:                   28/28
+  exact plans (jobs and every value):  26/26

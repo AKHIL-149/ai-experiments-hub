@@ -357,7 +357,11 @@ The two inexact plans ("the last Friday of January", "the last day of February")
 **Round 4: dates described by their place in a month.** "the first Monday of March", "the last weekend of May", "the last week of October", "the last day of February" and "... of next month" are now worked out, and the plan's notes say which date was meant.
 A month with no day ("in February", "mid-August", "next month") now gets a question back instead of a guessed date, and the local model is told the right date if it picks another.
 23 questions ([`eval/held_out_4_questions.json`](eval/held_out_4_questions.json)), written before the fix by someone who knew the gap: rules went from 16/23 to **22/23** outcomes and from 3/17 to **16/17** exact plans.
-The miss is "Will the march in Lisbon get rained on tomorrow?" ("rained" is not a weather word; not fixed). The local model was not run on this set. Still not understood: "the end of September" and "mid-August" are asked about, not worked out.
+The miss was "Will the march in Lisbon get rained on tomorrow?".
+
+**Two more words.** "rained" (with "rains", "snows", "snowed", "snowy") and "bed"/"beds" are now understood ("before bed" and "go to bed" are not a hotel search), and "Has it rained in Rome?" or "Did it snow?" with no date is refused, since only forecasts are on offer
+("Did it rain?" used to get next Saturday's forecast). With these, every round-2, 3 and 4 question is right (37/37, 22/22, 23/23). That is **not** an honest score: those sets are all spent, and no new unseen set was written for so small a change.
+Still not understood: "the end of September" and "mid-August" are asked about, not worked out.
 
 The model missed 5 outcomes (for example it refused "How cloudy will Berlin be on 5 April?", planned "Translate good morning into French", and planned "Is it going to rain?" where it should have asked which city), and got the job set
 wrong for two "plan a trip" questions. Both planners are single runs; the model can differ by a question or two between runs.
@@ -382,7 +386,7 @@ python -m src.cache             # the same, asked five times: what is paid, what
 python -m src.graphql_layer     # GraphQL over the services, and the same query against mocks
 python -m src.mockgen --contract  # do invented answers have the real answers' shape?
 python -m src.webapp            # the web page: http://127.0.0.1:8018 (ask, watch the timeline, break the hotel service)
-python -m pytest                # 1146 tests, about 36 seconds (no internet needed)
+python -m pytest                # 1164 tests, about 36 seconds (no internet needed)
 python -m pytest -m live        # 1 test that calls the real Open-Meteo, Frankfurter and Nager.Date
 (cd web && npm test)            # 62 more, for the page
 python -m pytest -m redis       # one more, only if a Redis server is running on 127.0.0.1:6379 (uses database 15)
@@ -397,7 +401,7 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
 
 ## Verification
 
-- 1146 Python tests and 62 for the page (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5, 172 for step 6, 45 for the web server in step 7, 69 for the real-data services and what they cost, 8 for the evaluation files and 155 for the planner's vocabulary and dates; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
+- 1164 Python tests and 62 for the page (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5, 172 for step 6, 45 for the web server in step 7, 69 for the real-data services and what they cost, 8 for the evaluation files and 173 for the planner's vocabulary and dates; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
   flights and hotels sorted, totals match nights); every service, including bad input
   (unknown city, bad date, zero or 31 nights); every failure mode and its limits (including a
   rate limit of zero); the reader on good and hostile specs; the catalog; the runner starting
@@ -509,7 +513,7 @@ src/webapp/     demo.py (the world, gateway, cache, planner and dials in one pla
 web/            the React page: src/ (App, Chat, Timeline, Dials, timeline.js, api.js), tests/, dist/ (built, committed)
 docs/           the video tour (mp4 and poster)
 eval/           dev_questions.json, held_out_questions.json (round 1, now spent), held_out_2_questions.json, held_out_3_questions.json, held_out_4_questions.json, results/ (raw evaluation outputs) (41 questions with the right answers)
-tests/          1146 tests (gwkit.py: fake clock and scripted fake service)
+tests/          1164 tests (gwkit.py: fake clock and scripted fake service)
 ```
 
 ## Limits (so far)

@@ -233,3 +233,32 @@ def test_a_weekend_of_a_month_already_under_way_keeps_its_two_nights():
     d = F.parse_dates("the last weekend of December", saturday)
     assert (d.first.isoformat(), d.last.isoformat(), d.weekend) == ("2026-12-26", "2026-12-27", True)
     assert F.parse_nights("hotels the last weekend of December", d)[0] == 2
+
+
+# ---- "rained", "bed", and weather that has already happened -----------------------------------------------------------
+
+@pytest.mark.parametrize("word", ["rains", "rained", "snows", "snowed", "snowy"])
+def test_more_forms_of_rain_and_snow(word):
+    assert steps(f"Will the march in Lisbon be {word} on tomorrow?") == [("weather.forecast", {"city": "Lisbon", "date": "2026-12-22"})]
+
+
+@pytest.mark.parametrize("word", ["a bed", "two beds"])
+def test_a_bed_is_a_place_to_stay(word):
+    assert [n for n, _ in steps(f"Need {word} in Berlin on 2027-04-14 for 1 night")] == ["hotel.search"]
+
+
+@pytest.mark.parametrize("when", ["before bed", "when I go to bed", "while I am in bed"])
+def test_going_to_bed_is_not_a_hotel_search(when):
+    assert [n for n, _ in steps(f"Weather in Berlin tomorrow {when}")] == ["weather.forecast"]
+
+
+@pytest.mark.parametrize("q", ["Has it rained in Rome?", "Did it rain in Rome?", "Had it snowed in Rome?", "Was it raining in Rome?",
+                               "Has it been raining in Rome?", "Did it snow in Rome?", "Was it snowing in Rome?"])
+def test_weather_that_already_happened_is_not_answered_with_a_forecast(q):
+    r = P.plan_sync(q)
+    assert r.status == "refused" and "no record of past weather" in r.message, (r.status, r.message)
+
+
+def test_a_date_in_the_question_wins_over_the_past_form():
+    assert steps("Has it rained in Rome today?") == [("weather.forecast", {"city": "Rome", "date": "2026-12-21"})]
+    assert steps("Was it raining last time? How about Rome tomorrow") == [("weather.forecast", {"city": "Rome", "date": "2026-12-22"})]
