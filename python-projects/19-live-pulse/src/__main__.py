@@ -5,10 +5,11 @@ import argparse
 import asyncio
 import sys
 import time
+from datetime import timezone
 
 from redis.asyncio import from_url
 
-from . import config
+from . import config, trends
 from .bus import Bus
 from .news import NewsFeed, RedisSeen
 from .pipeline import Pipeline
@@ -50,17 +51,61 @@ def status() -> None:
         return
     print("minute (UTC)  source      events  seconds covered")
     for minute, source, events, seconds in rows:
-        print(f"{minute:%H:%M}         {source:<10} {events:>7}  {seconds:>3}/60")
+        print(f"{minute.astimezone(timezone.utc):%H:%M}         {source:<10} {events:>7}  {seconds:>3}/60")
+
+
+def feeling(score: float | None) -> str:
+    if score is None:
+        return ""
+    return "positive" if score >= 0.15 else "negative" if score <= -0.15 else "mixed"
+
+
+def show_trends() -> None:
+    store = Store()
+    found, covered = store.trending(time.time())
+    store.close()
+    if not covered:
+        print("Nothing recent. Start the sources with: python -m src")
+        return
+    learning = [s for s, (_, before) in covered.items() if before < trends.LEARNING_MIN]
+    if learning:
+        print(f"Still learning what is usual for {', '.join(sorted(learning))} "
+              f"(needs {trends.LEARNING_MIN} minutes of history): those are only the most mentioned right now.")
+    print(f"\nLast {trends.WINDOW_MIN} minutes{'':<22}mentions  vs usual  mood      seen on")
+    for t in found:
+        times = "learning" if t.learning else "new" if t.times is None else f"{t.times:.1f}x"
+        print(f"  {t.term[:38]:<38} {t.people:>7}  {times:>8}  {feeling(t.mood):<9} {', '.join(sorted(t.sources))}")
+    if not found:
+        print("  nothing stands out")
+
+
+def show_topic(term: str) -> None:
+    store = Store()
+    rows = store.topic(term)
+    store.close()
+    if not rows:
+        print(f"No saved mentions of {term!r} in the last hour.")
+        return
+    print("minute (UTC)  source      mentions  mood")
+    for minute, source, people, scored, total in rows:
+        print(f"{minute.astimezone(timezone.utc):%H:%M}         {source:<10} {people:>8}  {feeling(total / scored if scored else None)}")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(prog="python -m src")
-    ap.add_argument("command", nargs="?", choices=["run", "status"], default="run")
+    ap.add_argument("command", nargs="?", choices=["run", "status", "trends", "topic"], default="run")
+    ap.add_argument("term", nargs="*", help="for topic: the word or name to follow")
     ap.add_argument("--seconds", type=float, help="stop after this long (default: until Ctrl+C)")
     args = ap.parse_args()
     try:
         if args.command == "status":
             status()
+        elif args.command == "trends":
+            show_trends()
+        elif args.command == "topic":
+            if not args.term:
+                ap.error("say which topic, e.g. python -m src topic christmas")
+            show_topic(" ".join(args.term))
         else:
             asyncio.run(run(args.seconds))
     except KeyboardInterrupt:

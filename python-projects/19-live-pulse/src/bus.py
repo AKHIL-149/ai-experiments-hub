@@ -10,6 +10,9 @@ def event_fields(event: Event) -> dict:
     fields = {"k": "e", "s": event.source, "t": repr(event.ts), "l": event.lang, "x": event.text}
     if event.origin:
         fields["o"] = event.origin
+    who = event.who or event.origin                 # an outlet or a webhook label counts as one voice
+    if who:
+        fields["w"] = who
     return fields
 
 

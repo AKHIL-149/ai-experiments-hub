@@ -7,6 +7,7 @@ import time
 from .bus import Bus, beat_fields, event_fields
 from .sources import FEEDS, Feed, Status, follow
 from .store import Store
+from .topics import Topics
 
 FLUSH_S = 0.2
 MAX_WAITING = 20_000        # if Redis is unreachable, only this many entries are held; the oldest are dropped
@@ -22,6 +23,9 @@ class Pipeline:
                 self.status[name].within = seconds
         self.waiting: list[dict] = []
         self.saved = 0
+        self.topics = Topics()
+        self._unsaved: tuple[list, list] = ([], [])
+        self._forgot = 0.0
         self.problem = ""
 
     async def emit(self, event) -> None:
@@ -44,7 +48,19 @@ class Pipeline:
         entries = await self.bus.read(position, block_ms=block_ms)
         await asyncio.to_thread(self.store.save, self.bus.stream, entries)
         self.saved += len(entries)
+        await asyncio.to_thread(self.topics.add, entries)     # only after the counts are safely saved
+        await self.save_topics()
         return len(entries)
+
+    async def save_topics(self, everything: bool = False) -> None:
+        done, rows = self.topics.take(time.time(), everything)
+        done, rows = self._unsaved[0] + done, self._unsaved[1] + rows
+        self._unsaved = (done, rows)                         # kept for another try if the database refuses
+        await asyncio.to_thread(self.store.save_topics, done, rows)
+        self._unsaved = ([], [])
+        if time.time() - self._forgot > 3600:
+            await asyncio.to_thread(self.store.forget, time.time())
+            self._forgot = time.time()
 
     async def _publisher(self) -> None:
         last_beat = 0.0
@@ -90,5 +106,6 @@ class Pipeline:
                 await self.flush()
                 while await self.drain(block_ms=10):
                     pass
+                await self.save_topics(everything=True)
             except Exception as exc:
                 self.problem = f"could not save the last batch: {exc}"[:200]

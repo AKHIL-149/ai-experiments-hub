@@ -40,7 +40,7 @@ def store():
     except psycopg2.OperationalError:
         pytest.skip("no PostgreSQL test database (createdb live_pulse_test)")
     with s.db, s.db.cursor() as cur:
-        cur.execute("TRUNCATE minute_counts, coverage, positions")
+        cur.execute("TRUNCATE minute_counts, coverage, positions, minute_mood, topic_counts, topic_minutes")
     yield s
     s.close()
 
