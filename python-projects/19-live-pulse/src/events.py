@@ -11,10 +11,11 @@ MAX_TEXT = 500
 
 @dataclass(frozen=True)
 class Event:
-    source: str       # "wikipedia" or "bluesky"
+    source: str       # "wikipedia", "bluesky", "news" or "webhook"
     ts: float         # seconds since 1970, from the feed's own server clock
     lang: str         # two or three letters, "?" if the feed does not say
-    text: str         # page title, or the post's words
+    text: str         # page title, headline, or the post's words
+    origin: str = ""  # which news outlet, or the label a webhook gave itself
 
 
 def parse_wikipedia(data: dict) -> Event | None:

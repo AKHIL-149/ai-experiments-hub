@@ -1,6 +1,6 @@
 # Live Pulse (project 19)
 
-What is spiking online right now, from real live feeds. **Step 1 of 8 is built:** the two live feeds, the pipeline and the counts. There are no trends, alerts or web page yet.
+What is spiking online right now, from real live feeds. **Steps 1 and 2 of 8 are built:** four live sources, the pipeline and the counts. There are no trends, alerts or web page yet.
 
 ## Run it
 
@@ -9,7 +9,7 @@ Needs Python 3.12, Redis and PostgreSQL running on this computer, and an interne
 ```bash
 pip install -r requirements.txt
 createdb live_pulse
-python -m src                 # reads the live feeds until Ctrl+C
+python -m src                 # reads the live sources until Ctrl+C
 python -m src status          # the last 10 minutes, per source
 ```
 
@@ -19,14 +19,30 @@ python -m src status          # the last 10 minutes, per source
 |---|---|---|
 | Wikipedia live changes | human edits to articles on any language Wikipedia (the title) | bots, talk and user pages, other Wikimedia projects, test events |
 | Bluesky Jetstream | new posts with text | deletions, edits, likes, picture-only posts |
+| News RSS: BBC, NPR, Al Jazeera, the Guardian, France 24 | headlines, asked for once a minute | article text |
+| Webhooks | whatever you post to it | anything from another computer or a web page |
 
-No account is needed for either, and nothing about you is sent: the program only identifies itself as `live-pulse`. There is **no made-up data** in the program.
+No account is needed for any of them, and nothing about you is sent: the program only identifies itself as `live-pulse`. There is **no made-up data** in the program.
+
+## News
+
+A story is counted once however often a feed repeats it, also across restarts. When the program starts it takes only stories published in the last hour; after that a story counts **when it first appears in the feed**, because several outlets list stories long after their published time. One outlet failing is reported and the others carry on.
+
+## Your own events
+
+While the program runs:
+
+```bash
+curl -X POST http://127.0.0.1:8019/hook -H "Content-Type: application/json" -d '{"text": "deploy finished", "label": "build server"}'
+```
+
+It listens only on this computer. It insists on a JSON content type and a local host name, so that a web page open in your browser cannot post to it. Set `LIVE_PULSE_WEBHOOK_TOKEN` to also require an `X-Token` header.
 
 ## How it works
 
 feeds -> Redis Stream -> counts per minute in PostgreSQL
 
-- **Names are dropped on arrival.** No user name or account id gets past the parser.
+- **Names are dropped on arrival.** No Wikipedia user name or Bluesky account id gets past the parser.
 - **Text is short-lived.** Titles and post text stay only in the Redis Stream on this computer, capped at 200,000 entries (about half an hour). PostgreSQL holds counts per source, minute and language, and no text.
 - **A dropped connection** is retried (after 1, 2, 4 ... 30 seconds) from the last position seen.
 - **Silence is not zero.** Each minute records how many seconds each feed was actually delivering, so a lost connection is not later mistaken for a quiet world. A minute filled partly by catching up after a drop shows fewer seconds than it really has.
@@ -36,8 +52,8 @@ feeds -> Redis Stream -> counts per minute in PostgreSQL
 
 ```bash
 createdb live_pulse_test
-python -m pytest              # 50 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
-python -m pytest -m live      # 2 tests against the real feeds
+python -m pytest              # 91 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
+python -m pytest -m live      # 3 tests against the real sources
 ```
 
-Test messages are made up in the feeds' real shape, so that no real person's words are stored in this repository.
+Test messages are made up in the real sources' shapes, so that no real person's words are stored in this repository.

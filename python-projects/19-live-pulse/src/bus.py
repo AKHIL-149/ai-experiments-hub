@@ -7,7 +7,10 @@ from .events import Event
 
 
 def event_fields(event: Event) -> dict:
-    return {"k": "e", "s": event.source, "t": repr(event.ts), "l": event.lang, "x": event.text}
+    fields = {"k": "e", "s": event.source, "t": repr(event.ts), "l": event.lang, "x": event.text}
+    if event.origin:
+        fields["o"] = event.origin
+    return fields
 
 
 def beat_fields(source: str, ts: float) -> dict:

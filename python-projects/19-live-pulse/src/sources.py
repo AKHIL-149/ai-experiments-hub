@@ -90,9 +90,10 @@ class Status:
     kept: int = 0
     drops: int = 0
     error: str = ""
+    within: float = 10.0            # longest normal quiet between messages
 
-    def alive(self, now: float, within: float = 10.0) -> bool:
-        return self.connected and now - self.last_message <= within
+    def alive(self, now: float) -> bool:
+        return self.connected and now - self.last_message <= self.within
 
 
 async def follow(feed: Feed, status: Status, emit, *, sleep=asyncio.sleep, clock=time.monotonic) -> None:

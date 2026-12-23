@@ -182,3 +182,17 @@ async def test_a_whole_run_saves_what_arrived(bus, store):
     await p.run(seconds=1.4)
     assert counts(store) == [("bluesky", T0, "en", 50)]
     assert covered(store) and p.status["bluesky"].kept == 50
+
+
+def test_how_long_a_quiet_is_normal_depends_on_the_feed(store):
+    p = Pipeline(None, store, feeds={"news": None, "bluesky": None}, within={"news": 150.0, "absent": 1.0})
+    for s in p.status.values():
+        s.connected, s.last_message = True, 0.0
+    p.beat(mono=100.0, wall=T0)
+    assert [f["s"] for f in p.waiting] == ["news"]
+
+
+async def test_where_an_event_came_from_travels_with_it(bus):
+    await bus.publish([event_fields(Event("news", T0, "en", "t", "BBC")), event_fields(ev())])
+    got = [f for _, f in await bus.read("0-0", block_ms=10)]
+    assert got[0]["o"] == "BBC" and "o" not in got[1]

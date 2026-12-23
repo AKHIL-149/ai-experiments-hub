@@ -13,10 +13,13 @@ MAX_WAITING = 20_000        # if Redis is unreachable, only this many entries ar
 
 
 class Pipeline:
-    def __init__(self, bus: Bus, store: Store, feeds: dict[str, Feed] | None = None) -> None:
+    def __init__(self, bus: Bus, store: Store, feeds: dict[str, Feed] | None = None, within: dict[str, float] | None = None) -> None:
         self.bus, self.store = bus, store
         self.feeds = FEEDS if feeds is None else feeds
         self.status = {name: Status() for name in self.feeds}
+        for name, seconds in (within or {}).items():
+            if name in self.status:
+                self.status[name].within = seconds
         self.waiting: list[dict] = []
         self.saved = 0
         self.problem = ""

@@ -10,21 +10,29 @@ from redis.asyncio import from_url
 
 from . import config
 from .bus import Bus
+from .news import NewsFeed, RedisSeen
 from .pipeline import Pipeline
+from .sources import FEEDS
 from .store import Store
+from .webhook import WebhookFeed
 
 
 def report(p: Pipeline, stopped: bool = False) -> None:
     now = time.monotonic()
     parts = [f"{name}: {'stopped' if stopped else 'live' if s.alive(now) else 'DOWN'} {s.kept} kept of {s.messages}" + (f" ({s.error})" if s.error else "")
              for name, s in p.status.items()]
+    news = p.feeds.get("news")
+    for outlet, why in getattr(news, "problems", {}).items():
+        parts.append(f"{outlet} not answering ({why})")
     print(" | ".join(parts) + f" | saved {p.saved}" + (f" | {p.problem}" if p.problem else ""), flush=True)
 
 
 async def run(seconds: float | None) -> None:
+    print(f'Your own events: POST {{"text": "..."}} as JSON to http://127.0.0.1:{config.WEBHOOK_PORT}/hook', flush=True)
     redis = from_url(config.REDIS_URL, decode_responses=True)
     store = Store()
-    pipeline = Pipeline(Bus(redis), store)
+    feeds = dict(FEEDS, news=NewsFeed(RedisSeen(redis)), webhook=WebhookFeed())
+    pipeline = Pipeline(Bus(redis), store, feeds, within={"news": config.NEWS_EVERY_S * 2.5})
     try:
         await pipeline.run(seconds, report=report)
     finally:
