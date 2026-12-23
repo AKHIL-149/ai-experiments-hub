@@ -58,7 +58,7 @@ class RulePlanner:
         plan.notes += dates.notes
 
         if dates.past:
-            return self._no(REFUSED, f"{dates.first.isoformat()} has already passed. Ask me about today or a later day.")
+            return self._no(REFUSED, F.past_message(dates))
         if budget and budget.currency != "EUR":
             return self._no(CLARIFY, "Hotel and flight prices here are in euros. Could you give the budget in euros?")
 

@@ -91,3 +91,54 @@ def test_a_currency_code_after_in_is_not_a_place_but_a_real_unknown_city_still_i
 def test_the_display_currency_and_budget_words_still_work():
     r = steps("Plan a weekend in Paris under 400 euros, show prices in swiss francs")
     assert r[-1][0] == "currency.convert" and r[-1][1]["to"] == "CHF"
+
+
+# ---- dates that have already gone ------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("phrase", ["last Monday", "last Tuesday", "last Wednesday", "last Thursday", "last Friday", "last Saturday", "last Sunday",
+                                    "last week", "last weekend", "last month", "last year", "last March", "last May", "last december",
+                                    "previous Friday", "this past Sunday", "3 days ago", "a day ago", "an year ago", "one week ago",
+                                    "two weeks ago", "three months ago", "a few days ago", "a couple of weeks ago"])
+def test_a_past_phrase_is_refused_and_named(phrase):
+    r = P.plan_sync(f"Hotels in Lisbon for {phrase}")
+    assert r.status == "refused" and f"'{phrase.lower()}' has already passed" in r.message, r.message
+
+
+def test_a_past_phrase_with_of_something_that_is_not_a_month_is_still_past():
+    assert F.parse_dates("weather last week of all places", TODAY).past
+    assert F.parse_dates("what was on last week in Rome", TODAY).past
+
+
+@pytest.mark.parametrize("text", ["the last week of June", "last Friday of January", "last weekend of May", "last Sunday in March",
+                                  "last week of next month", "last week of the month", "last Friday of the year", "the last weekend",
+                                  "for the last 3 days", "the last flight", "last minute deals", "3 days from now"])
+def test_things_that_only_look_past_are_not(text):
+    assert not F.parse_dates(f"Weather in Rome {text}", TODAY).past
+
+
+@pytest.mark.parametrize("q,expected", [
+    ("I missed it last week, what is on in Berlin tomorrow?", "2026-12-22"),
+    ("Like last year, weather in Berlin on 2027-03-04", "2027-03-04"),
+    ("Last week was wet. Weather in Berlin on Friday?", "2026-12-25"),
+])
+def test_a_later_date_in_the_same_question_wins(q, expected):
+    assert F.parse_dates(q, TODAY).first.isoformat() == expected
+
+
+def test_the_old_past_words_still_give_their_date():
+    r = P.plan_sync("What was the weather in Rome yesterday?")
+    assert r.status == "refused" and "2026-12-20 has already passed" in r.message
+
+
+def test_the_model_planner_refuses_the_past_without_asking_the_model():
+    import asyncio
+
+    from src.planner.llm import LLMPlanner
+
+    async def chat(messages, tools):
+        raise AssertionError("the model was asked")
+
+    planner = LLMPlanner.__new__(LLMPlanner)
+    planner.cities, planner.chat, planner.today = CITIES, chat, TODAY
+    r = asyncio.run(planner.plan("Hotels in Lisbon for last Tuesday"))
+    assert r.status == "refused" and "'last tuesday' has already passed" in r.message

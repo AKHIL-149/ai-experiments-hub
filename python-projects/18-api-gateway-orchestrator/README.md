@@ -345,9 +345,15 @@ and nothing was changed after seeing these results. No question appears in more 
 | **Rule planner, round-2 questions** | **35/37** | **27/28** | **25/26** |
 | **Local model, round-2 questions** (run after the vocabulary fix; the model uses the same fact readers for budgets and currencies) | **32/37** | **24/28** | **24/26** |
 
-The two rule-planner misses: "Need a bed in Berlin on 2027-04-14 for 1 night" (the word "bed" is not recognised as a place to stay), and **"Hotels in Lisbon for last Tuesday"**, which was planned for the *next* Tuesday
-instead of being refused as a past date: the planner understands "yesterday" but not "last Tuesday" or "last week". That second one is a real bug (a wrong day, quietly), found by the honest test and **not fixed yet**,
-so that this set stays clean until you say to fix it (then a third set would be needed to measure it).
+The two rule-planner misses in that run: "Need a bed in Berlin on 2027-04-14 for 1 night" ("bed" is not recognised as a place to stay; still not fixed), and **"Hotels in Lisbon for last Tuesday"**, which was planned for the *next* Tuesday
+instead of being refused: a wrong day, quietly. That one is now fixed (below), which takes this set to 36/37, so it is spent as well.
+
+**Round 3: the past-date fix.** "last Tuesday", "last week", "last March", "this past Sunday" and "3 days ago" are now refused as already passed, by both planners (the model is not even asked). A later date in the same question wins
+("I missed it last week, what is on tomorrow?"), and look-alikes such as "the last week of June" or "last Friday of January" are not treated as past.
+22 questions ([`eval/held_out_3_questions.json`](eval/held_out_3_questions.json)) were written before the fix: the rule planner went from 14/22 to **22/22** right outcomes, with 10/12 exact plans both times.
+It is a weaker test than round 2 because I knew which bug it was aimed at. The local model was not run on this set.
+The two inexact plans are a **known, unfixed** gap: "the last Friday of January" and "the last day of February" are not understood, and the rule planner picks another date **without saying it misread you**.
+
 The model missed 5 outcomes (for example it refused "How cloudy will Berlin be on 5 April?", planned "Translate good morning into French", and planned "Is it going to rain?" where it should have asked which city), and got the job set
 wrong for two "plan a trip" questions. Both planners are single runs; the model can differ by a question or two between runs.
 
@@ -356,7 +362,7 @@ with every miss are in [`eval/results/`](eval/results/) (`held_out_rules_before_
 the README cannot go stale silently. The narrated video quotes the round-1 numbers (58 and 50 of 65), which were true when it was recorded.
 
 **What this means:** the rules are the dependable default (predictable, fast, about 95% of outcomes right on questions it was not tuned on), the model is the more flexible but less accurate one on these sets, and the first 41 questions overstated both.
-Fixing the words it did not know took 58/65 to 62/65 on the same questions and, on fresh ones, it held up at 35/37: so the fix generalised, with new gaps ("bed", "last Tuesday") still turning up, as they will.
+Fixing the words it did not know took 58/65 to 62/65 on the same questions and, on fresh ones, it held up at 35/37: so the fix generalised, with new gaps ("bed", "last Tuesday", "the last Friday of January") still turning up, as they will.
 
 ## Try it
 
@@ -371,7 +377,7 @@ python -m src.cache             # the same, asked five times: what is paid, what
 python -m src.graphql_layer     # GraphQL over the services, and the same query against mocks
 python -m src.mockgen --contract  # do invented answers have the real answers' shape?
 python -m src.webapp            # the web page: http://127.0.0.1:8018 (ask, watch the timeline, break the hotel service)
-python -m pytest                # 1042 tests, about 36 seconds (no internet needed)
+python -m pytest                # 1085 tests, about 36 seconds (no internet needed)
 python -m pytest -m live        # 1 test that calls the real Open-Meteo, Frankfurter and Nager.Date
 (cd web && npm test)            # 62 more, for the page
 python -m pytest -m redis       # one more, only if a Redis server is running on 127.0.0.1:6379 (uses database 15)
@@ -386,7 +392,7 @@ curl -X POST http://127.0.0.1:9103/_admin/chaos -H 'content-type: application/js
 
 ## Verification
 
-- 1042 Python tests and 62 for the page (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5, 172 for step 6, 45 for the web server in step 7, 69 for the real-data services and what they cost, 6 for the evaluation files and 53 for the planner's vocabulary; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
+- 1085 Python tests and 62 for the page (114 for step 1, 145 for step 2, 274 for step 3, 76 for step 4, 88 for step 5, 172 for step 6, 45 for the web server in step 7, 69 for the real-data services and what they cost, 7 for the evaluation files and 95 for the planner's vocabulary and past dates; two more need the real model or a real Redis and are skipped unless asked). Step 1 and 2: the data is deterministic and sane (summer warmer than winter in every city,
   flights and hotels sorted, totals match nights); every service, including bad input
   (unknown city, bad date, zero or 31 nights); every failure mode and its limits (including a
   rate limit of zero); the reader on good and hostile specs; the catalog; the runner starting
@@ -497,8 +503,8 @@ src/live/       services.py (weather, currency and events from real public APIs,
 src/webapp/     demo.py (the world, gateway, cache, planner and dials in one place), app.py (the API and the page), __main__.py
 web/            the React page: src/ (App, Chat, Timeline, Dials, timeline.js, api.js), tests/, dist/ (built, committed)
 docs/           the video tour (mp4 and poster)
-eval/           dev_questions.json, held_out_questions.json (round 1, now spent), held_out_2_questions.json, results/ (raw evaluation outputs) (41 questions with the right answers)
-tests/          1042 tests (gwkit.py: fake clock and scripted fake service)
+eval/           dev_questions.json, held_out_questions.json (round 1, now spent), held_out_2_questions.json, held_out_3_questions.json, results/ (raw evaluation outputs) (41 questions with the right answers)
+tests/          1085 tests (gwkit.py: fake clock and scripted fake service)
 ```
 
 ## Limits (so far)

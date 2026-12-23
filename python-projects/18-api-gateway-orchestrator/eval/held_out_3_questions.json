@@ -1,0 +1,242 @@
+{
+ "today": "2026-12-21",
+ "note": "HELD-OUT, ROUND 3: written before the past-date fix ('last Tuesday'), by someone who knew that bug, so the past-date questions are not blind. Mostly about dates: past ones to refuse, and future ones that look similar. Never tune on it.",
+ "questions": [
+  {
+   "q": "What was the weather in Rome last Friday?",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Flights from Porto to Paris last week",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Any concerts in Berlin last weekend?",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Hotels in Madrid 3 days ago",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "What was on in London last month?",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Was it raining in Lisbon this past Sunday?",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Hotels in Barcelona for last Thursday night",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Weather in Paris two weeks ago",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Flights Rome to Berlin yesterday",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Events in Porto last Saturday",
+   "status": "refused",
+   "steps": [],
+   "match": "status"
+  },
+  {
+   "q": "Weather in Rome on Friday",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Rome",
+      "date": "2026-12-25"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Last minute flights from Madrid to Paris tomorrow",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "Madrid",
+      "destination": "Paris",
+      "date": "2026-12-22"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "I missed it last week, so what is on in Berlin tomorrow?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Berlin",
+      "date_from": "2026-12-22",
+      "date_to": "2026-12-22"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Hotels in London for the last 3 nights of the year, from 2026-12-29",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "hotel.search",
+     "args": {
+      "city": "London",
+      "start_date": "2026-12-29",
+      "nights": 3
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Weather in Lisbon on the last Friday of January 2027",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Lisbon",
+      "date": "2027-01-29"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Events in Madrid on 31 January, the last Sunday in January",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "Madrid",
+      "date_from": "2027-01-31",
+      "date_to": "2027-01-31"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "We loved Porto last year, any hotels there from 2027-07-03 for 2 nights?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "hotel.search",
+     "args": {
+      "city": "Porto",
+      "start_date": "2027-07-03",
+      "nights": 2
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Weather in Barcelona on Wednesday",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Barcelona",
+      "date": "2026-12-23"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "What's the forecast for Paris on the last day of February 2027?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "weather.forecast",
+     "args": {
+      "city": "Paris",
+      "date": "2027-02-28"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Flights from Berlin to Rome on 2027-02-19, the last flight if possible",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "flight.search",
+     "args": {
+      "origin": "Berlin",
+      "destination": "Rome",
+      "date": "2027-02-19"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "How much is 75 pounds in euros?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "currency.convert",
+     "args": {
+      "amount": 75,
+      "from": "GBP",
+      "to": "EUR"
+     }
+    }
+   ],
+   "match": "full"
+  },
+  {
+   "q": "Anything happening in London on Saturday?",
+   "status": "plan",
+   "steps": [
+    {
+     "name": "events.list",
+     "args": {
+      "city": "London",
+      "date_from": "2026-12-26",
+      "date_to": "2026-12-26"
+     }
+    }
+   ],
+   "match": "full"
+  }
+ ]
+}

@@ -23,6 +23,11 @@ CURRENCIES = {"eur": "EUR", "euro": "EUR", "euros": "EUR", "€": "EUR",
 _CUR = r"(?:(?:euros?|eur|usd|dollars?|gbp|pounds?|sterling|quid|chf|swiss\s+francs?|francs?|jpy|yen|inr|rupees?)(?![a-z])|€|\$|£)"   # whole words, longest first
 _MON = "(?:" + "|".join(sorted(MONTHS, key=len, reverse=True)) + ")"
 _NUM = r"\d[\d,]*(?:\.\d+)?"
+# "last Tuesday", "last week", "this past Sunday", "3 days ago". Not "the last week" or "last Friday of January": those can be ahead.
+_PAST = re.compile(
+    r"(?<!\bthe )\b(?:last|previous|this past)\s+(?:" + "|".join(WEEKDAYS) + "|" + "|".join(m for m in MONTHS if len(m) > 3 or m == "may")
+    + r"|week|weekend|month|year)\b(?!\s+(?:of|in)\s+(?:(?:the|this|next)\s+)?(?:" + _MON + r"|month|year)\b)"
+    r"|\b(?:\d+|a|an|one|two|three|a few|a couple of)\s+(?:days?|weeks?|months?|years?)\s+ago\b")
 
 
 def number(text: str) -> float:
@@ -96,6 +101,7 @@ class Dates:
     last: date | None = None
     weekend: bool = False
     past: bool = False
+    said: str = ""                      # the words that put it in the past, when no date can be read from them
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -129,6 +135,11 @@ def upcoming_weekday(today: date, weekday: int, *, include_today: bool = False) 
 
 def parse_dates(text: str, today: date) -> Dates:
     low = text.lower()
+    if m := _PAST.search(low):
+        rest = parse_dates(_PAST.sub(" ", low), today)
+        if rest.first:                  # "I missed it last week, what is on tomorrow?" is about tomorrow
+            return rest
+        return Dates(past=True, said=m.group(0))
     out = Dates()
     found: list[date] = []
 
@@ -216,6 +227,11 @@ def parse_nights(text: str, dates: Dates) -> tuple[int | None, str]:
     if dates.first and dates.last and dates.last > dates.first:
         return (dates.last - dates.first).days, ""
     return None, ""
+
+
+def past_message(dates: Dates) -> str:
+    when = dates.first.isoformat() if dates.first else f"'{dates.said}'"
+    return f"{when} has already passed. Ask me about today or a later day."
 
 
 # ---- money ----------------------------------------------------------------------------------

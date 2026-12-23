@@ -1,6 +1,6 @@
 {
  "today": "2026-12-21",
- "note": "HELD-OUT, ROUND 2: written after the first held-out set (held_out_questions.json) was used to fix the planner's vocabulary, and written BEFORE running either planner on it. Never tune on it. If a planner is changed after seeing its results, say this set is spent too.",
+ "note": "HELD-OUT, ROUND 2: written after the first held-out set (held_out_questions.json) was used to fix the planner's vocabulary, and written BEFORE running either planner on it. Never tune on it. If a planner is changed after seeing its results, say this set is spent too. Its miss 'Hotels in Lisbon for last Tuesday' was later fixed, so it is now spent too (35/37 before that fix).",
  "questions": [
   {
    "q": "Will it be windy in Madrid on 2027-03-18?",

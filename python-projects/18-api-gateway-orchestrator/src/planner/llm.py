@@ -179,6 +179,9 @@ class LLMPlanner:
         if refusal:
             return refusal
         text = question.strip()
+        dates = F.parse_dates(text, self.today)
+        if dates.past:                  # a small model quietly moves "last Tuesday" to a coming one
+            return PlanResult(REFUSED, F.past_message(dates), planner=self.name)
         messages = [{"role": "system", "content": system_prompt(self.today, self.cities)},
                     {"role": "user", "content": text}]
         history: list[str] = []

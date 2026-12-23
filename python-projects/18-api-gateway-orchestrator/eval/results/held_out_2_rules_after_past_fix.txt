@@ -1,0 +1,5 @@
+planner: rules    questions: 37
+  right outcome (plan / refuse / ask): 36/37
+  right jobs chosen:                   27/28
+  exact plans (jobs and every value):  25/26
+  MISS: 'Need a bed in Berlin on 2027-04-14 for 1 night': expected plan, got refused

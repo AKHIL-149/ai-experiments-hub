@@ -1,0 +1,14 @@
+planner: rules    questions: 22
+  right outcome (plan / refuse / ask): 14/22
+  right jobs chosen:                   12/12
+  exact plans (jobs and every value):  10/12
+  MISS: 'What was the weather in Rome last Friday?': expected refused, got plan
+  MISS: 'Flights from Porto to Paris last week': expected refused, got plan
+  MISS: 'Any concerts in Berlin last weekend?': expected refused, got plan
+  MISS: 'Hotels in Madrid 3 days ago': expected refused, got plan
+  MISS: 'Was it raining in Lisbon this past Sunday?': expected refused, got plan
+  MISS: 'Hotels in Barcelona for last Thursday night': expected refused, got plan
+  MISS: 'Weather in Paris two weeks ago': expected refused, got plan
+  MISS: 'Events in Porto last Saturday': expected refused, got plan
+  MISS: 'Weather in Lisbon on the last Friday of January 2027': expected plan, got plan (jobs right: True, values right: False)
+  MISS: "What's the forecast for Paris on the last day of February 2027?": expected plan, got plan (jobs right: True, values right: False)
