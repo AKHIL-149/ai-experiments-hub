@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import psycopg2
 from psycopg2.extras import Json, execute_values
 
-from . import alerts, config, trends, words
+from . import alerts, config, stories, trends, words
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS minute_counts (
@@ -246,6 +246,26 @@ class Store:
                     found.append(c)
         return found
 
+    def story_candidates(self, now: float) -> list[alerts.Candidate]:
+        """Subjects present in more than one source just now, from minutes that are over and saved."""
+        end = minute_of(now - 60)
+        near = minute_of(now - 60 - stories.NEAR_MIN * 60)
+        news = minute_of(now - 60 - stories.NEWS_MIN * 60)
+        start = minute_of(now - trends.BASELINE_H * 3600)
+        with self.db, self.db.cursor() as cur:
+            covered = self.covered(cur, start, near, end)
+            cur.execute("""
+                WITH t AS (SELECT source, term, minute, people,
+                                  CASE WHEN source = 'news' THEN %(news)s ELSE %(near)s END AS edge
+                           FROM topic_counts WHERE minute >= %(start)s AND minute < %(end)s),
+                     shared AS (SELECT term FROM t WHERE minute >= edge GROUP BY term HAVING COUNT(DISTINCT source) > 1)
+                SELECT source, term, COALESCE(SUM(people) FILTER (WHERE minute >= edge), 0),
+                       COALESCE(SUM(people) FILTER (WHERE minute < edge), 0),
+                       extract(epoch FROM MIN(minute) FILTER (WHERE minute >= edge))
+                FROM t JOIN shared USING (term) GROUP BY source, term""", {"start": start, "end": end, "near": near, "news": news})
+            mentions = [stories.Mention(s, t, int(n), int(b), float(f or 0)) for s, t, n, b, f in cur.fetchall()]
+        return stories.find(mentions, covered)
+
     def raise_alerts(self, now: float, found: list[alerts.Candidate]) -> list[tuple[int, alerts.Candidate]]:
         """Record what was found. Returns only the alerts that are new."""
         stamp = datetime.fromtimestamp(now, tz=timezone.utc)
@@ -270,9 +290,9 @@ class Store:
         with self.db, self.db.cursor() as cur:
             cur.execute("UPDATE alerts SET note = %s WHERE id = %s", (note, ident))
 
-    def alert_list(self, hours: int = 24, limit: int = 30):
+    def alert_list(self, hours: int = 24, limit: int = 30, kind: str | None = None):
         """(opened, closed, kind, term, detail, note), newest first."""
         with self.db, self.db.cursor() as cur:
             cur.execute("SELECT opened, closed, kind, term, detail, note FROM alerts WHERE opened > now() - make_interval(hours => %s) "
-                        "ORDER BY opened DESC, peak DESC LIMIT %s", (hours, limit))
+                        "AND (%s::text IS NULL OR kind = %s) ORDER BY opened DESC, peak DESC LIMIT %s", (hours, kind, kind, limit))
             return cur.fetchall()

@@ -54,5 +54,5 @@ async def bus():
         pytest.skip("no Redis")
     b = Bus(redis, stream=f"lp:test:{uuid.uuid4().hex}")
     yield b
-    await redis.delete(b.stream)
+    await redis.delete(b.stream, f"{b.stream}:headlines")
     await redis.aclose()

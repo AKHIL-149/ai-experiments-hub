@@ -111,6 +111,21 @@ def show_alerts() -> None:
             print(f"{'':<27}model's guess: {note}")
 
 
+def show_stories() -> None:
+    store = Store()
+    rows = store.alert_list(kind="story")
+    store.close()
+    if not rows:
+        print("No subject has turned up in two sources in the last 24 hours.")
+        return
+    for opened, closed, kind, term, detail, note in rows:
+        print(f"{opened.astimezone(timezone.utc):%d %b %H:%M} UTC  {'ended' if closed else 'open'}  {alerts.sentence(kind, term, detail)}")
+        for headline in detail.get("headlines", []):
+            print(f"    headline: {headline}")
+        if note:
+            print(f"    model's guess: {note}")
+
+
 def watch(words_: list[str], at: int, remove: bool) -> None:
     store = Store()
     if words_:
@@ -126,7 +141,7 @@ def watch(words_: list[str], at: int, remove: bool) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(prog="python -m src")
-    ap.add_argument("command", nargs="?", choices=["run", "status", "trends", "topic", "alerts", "watch"], default="run")
+    ap.add_argument("command", nargs="?", choices=["run", "status", "trends", "topic", "alerts", "stories", "watch"], default="run")
     ap.add_argument("term", nargs="*", help="for topic and watch: the word or name")
     ap.add_argument("--at", type=int, default=10, help="for watch: alert at this many mentions in 10 minutes (default 10)")
     ap.add_argument("--remove", action="store_true", help="for watch: stop watching")
@@ -139,6 +154,8 @@ def main() -> int:
             show_trends()
         elif args.command == "alerts":
             show_alerts()
+        elif args.command == "stories":
+            show_stories()
         elif args.command == "watch":
             watch(args.term, args.at, args.remove)
         elif args.command == "topic":

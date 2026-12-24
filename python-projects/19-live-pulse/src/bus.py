@@ -20,6 +20,9 @@ def beat_fields(source: str, ts: float) -> dict:
     return {"k": "b", "s": source, "t": repr(ts)}
 
 
+HEADLINES_S = 6 * 3600
+
+
 class Bus:
     def __init__(self, redis, stream: str = config.STREAM, maxlen: int = config.STREAM_MAXLEN) -> None:
         self.redis, self.stream, self.maxlen = redis, stream, maxlen
@@ -35,3 +38,17 @@ class Bus:
     async def read(self, after: str, count: int = 5000, block_ms: int = 1000) -> list[tuple[str, dict]]:
         reply = await self.redis.xread({self.stream: after}, count=count, block=block_ms)
         return reply[0][1] if reply else []
+
+    # Headlines are few and published once, so they are kept by themselves: they survive a restart, unlike memory,
+    # and are not pushed out of the stream by thousands of posts.
+
+    async def keep_headlines(self, headlines: list[tuple[float, str]]) -> None:
+        if not headlines:
+            return
+        key = f"{self.stream}:headlines"
+        await self.redis.zadd(key, {text: ts for ts, text in headlines})
+        await self.redis.zremrangebyscore(key, "-inf", max(ts for ts, _ in headlines) - HEADLINES_S)
+
+    async def headlines(self, since: float) -> list[str]:
+        """Newest first."""
+        return await self.redis.zrevrangebyscore(f"{self.stream}:headlines", "+inf", since)

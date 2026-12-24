@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import statistics
+import time
 from dataclasses import dataclass, field
 
 from .words import STOP
@@ -167,5 +168,16 @@ def sentence(kind: str, term: str, detail: dict) -> str:
     if kind == "volume":
         way = "busier" if detail["times"] > 1 else "quieter"
         return f"{names.get(term, term)} is much {way} than usual: {detail['per_minute']} a minute, usually {detail['usual']}"
+    if kind == "story":
+        parts = []
+        for s, d in detail["sources"].items():
+            n = d["mentions"]
+            if s == "bluesky":
+                parts.append(f"Bluesky ({n} people, {d['times']:g}x usual)")
+            else:
+                unit = {"news": "headline", "wikipedia": "edit"}.get(s, "event") + ("s" if n != 1 else "")
+                parts.append(f"{names.get(s, s)} ({n} {unit}, from {time.strftime('%H:%M', time.gmtime(d['first']))} UTC)")
+        also = f' (also {", ".join(chr(34) + t + chr(34) for t in detail["also"])})' if detail.get("also") else ""
+        return f'"{term}" is in {len(parts)} places: {", ".join(parts)}{also}'
     total = sum(detail["sources"].values())
     return f'"{term}" reached {total} mentions in 10 minutes (your watch: {detail["at"]})'

@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from . import alerts
+from . import alerts, stories
 from .bus import Bus, beat_fields, event_fields
 from .sources import FEEDS, Feed, Status, follow
 from .store import Store
@@ -52,6 +52,7 @@ class Pipeline:
         """Move one batch from the stream into the database."""
         position = await asyncio.to_thread(self.store.position, self.bus.stream)
         entries = await self.bus.read(position, block_ms=block_ms)
+        await self.bus.keep_headlines([(float(f["t"]), f["x"]) for _, f in entries if f.get("k") == "e" and f.get("s") == "news"])
         await asyncio.to_thread(self.store.save, self.bus.stream, entries)
         self.saved += len(entries)
         self.topics.watched = set(await asyncio.to_thread(self.store.watches))
@@ -72,6 +73,10 @@ class Pipeline:
     async def check(self, now: float) -> list:
         """Look for anomalies and record them. Returns the new ones."""
         found = await asyncio.to_thread(self.store.candidates, now)
+        shared = await asyncio.to_thread(self.store.story_candidates, now)
+        if shared:
+            headlines = await self.bus.headlines(now - stories.NEWS_MIN * 60) if self.bus else []
+            found += stories.group(shared, headlines)
         opened = await asyncio.to_thread(self.store.raise_alerts, now, found)
         for ident, c in opened:
             if self.announce:

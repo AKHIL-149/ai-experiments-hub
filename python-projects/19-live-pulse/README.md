@@ -1,6 +1,6 @@
 # Live Pulse (project 19)
 
-What is spiking online right now, from real live feeds. **Steps 1 to 4 of 8 are built:** four live sources, the pipeline, sentiment and topic trends, anomaly detection and alerts. There is no web page yet.
+What is spiking online right now, from real live feeds. **Steps 1 to 5 of 8 are built:** four live sources, the pipeline, sentiment and topic trends, anomaly detection and alerts, and matching one subject across sources. There is no web page yet.
 
 ## Run it
 
@@ -14,6 +14,7 @@ python -m src status          # the last 10 minutes, per source
 python -m src trends          # what is being mentioned more than usual
 python -m src topic lisbon    # one word or name, minute by minute
 python -m src alerts          # alerts from the last 24 hours
+python -m src stories         # subjects seen in more than one source, with headlines
 python -m src watch lisbon --at 10    # alert at 10 mentions in 10 minutes (--remove to stop)
 ```
 
@@ -53,9 +54,24 @@ Checked once a minute while the program runs, on finished minutes only. The bar 
 
 No spike, mood or volume alert appears until there are 30 minutes of history. A word inside a spiking phrase ("eve" in "christmas eve") joins that alert. An alert ends after 10 minutes without its condition, and the same one does not reopen for an hour. Bluesky posts with more than 6 hashtags, or with an unmistakably adult word, are left out of topics and alerts and are never shown to the model. This was added because adult recruitment spam from many accounts, mostly in Korean, filled the first live run with dozens of false alerts. It is a short blunt list: new spam will get past it, and it also drops the occasional innocent post.
 
-**The model's line.** For each new alert except volume, your local Ollama model (`llama3.1:8b`; set `LIVE_PULSE_MODEL` to change it or to nothing to turn it off) is shown up to 15 recent messages and asked what they are about. It is labelled as a guess: it can be wrong, and the messages are strangers' words that could try to steer it, so its answer is only displayed, never acted on. These one-line summaries are the only words derived from posts that are stored in PostgreSQL.
+**The model's line.** For each new alert except volume, your local Ollama model (`llama3.1:8b`; set `LIVE_PULSE_MODEL` to change it or to nothing to turn it off) is shown up to 15 recent messages and asked what they are about. It is labelled as a guess: it can be wrong, and the messages are strangers' words that could try to steer it, so its answer is only displayed, never acted on. Apart from single topic words, these one-line summaries are the only thing derived from posts that is stored in PostgreSQL.
 
 **Limits.** Spam from many accounts with differing wording and few hashtags still looks like real interest. One day of history is at most one "usual", so daily rhythms and holidays can raise alerts. How often alerts are false has **not been measured yet**; that is step 8.
+
+## Stories: one subject in several sources
+
+Also checked once a minute. A subject is a **story** when it is in at least two sources at once:
+
+| Source | Counts when |
+|---|---|
+| News | a headline named it in the last 3 hours |
+| Wikipedia | an article with that title got 3 or more edits in the last 30 minutes |
+| Bluesky | at least 15 people in the last 30 minutes, and twice as many as usual |
+| Your events | one mention in the last 30 minutes |
+
+A shared word alone means little, so a **single** word needs Bluesky at 3 times usual, or two headlines and a Wikipedia article. Names that share a headline, or contain one another, are one story. Stories appear among the alerts, open and end like them, and keep up to 3 headlines.
+
+**Limits.** Matching is by the words themselves: a headline saying "the president" is not matched with a name, and Wikipedia titles in other languages are not matched with English talk. It says these sources mention the same thing at the same time, **not** that one caused another or that they mean the same event. A first replay over about 70 recorded minutes gave three stories: one clear match, one true but unsurprising ("christmas eve" on Christmas Eve), and one that looked like noise ("coast"). That is far too little to say how often it is wrong.
 
 ## Your own events
 
@@ -72,7 +88,7 @@ It listens only on this computer. It insists on a JSON content type and a local 
 feeds -> Redis Stream -> counts per minute in PostgreSQL
 
 - **Names are dropped on arrival.** No Wikipedia user name or Bluesky account id gets past the parser. To count different people, each is turned into a scrambled code with a key that changes at every start; the codes stay in the Redis Stream and in memory and never reach PostgreSQL.
-- **Text is short-lived.** Titles and post text stay only in the Redis Stream on this computer, capped at 200,000 entries (about half an hour). Apart from the model's one-line summaries of alerts, PostgreSQL holds numbers only: counts per source, minute and language, mood totals, and for 7 days how many mentioned each topic word. Posts their authors labelled as adult or graphic are skipped.
+- **Text is short-lived.** Titles and post text stay only in the Redis Stream on this computer, capped at 200,000 entries (about half an hour). Apart from the model's one-line summaries of alerts and the headlines kept with stories, PostgreSQL holds numbers and topic words only: counts per source, minute and language, mood totals, and for 7 days how many mentioned each topic word. Posts their authors labelled as adult or graphic are skipped.
 - **A dropped connection** is retried (after 1, 2, 4 ... 30 seconds) from the last position seen.
 - **Silence is not zero.** Each minute records how many seconds each feed was actually delivering, so a lost connection is not later mistaken for a quiet world. A minute filled partly by catching up after a drop shows fewer seconds than it really has.
 - **Counted once.** The read position is saved in the same transaction as the counts, so stopping the program does not double count. If it stays stopped or the database stays down long enough for the stream to fill, the oldest entries are lost.
@@ -81,7 +97,7 @@ feeds -> Redis Stream -> counts per minute in PostgreSQL
 
 ```bash
 createdb live_pulse_test
-python -m pytest              # 197 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
+python -m pytest              # 211 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
 python -m pytest -m live      # 3 tests against the real sources
 ```
 
