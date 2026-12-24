@@ -4,17 +4,19 @@ from __future__ import annotations
 import asyncio
 import time
 
+from . import alerts
 from .bus import Bus, beat_fields, event_fields
 from .sources import FEEDS, Feed, Status, follow
 from .store import Store
 from .topics import Topics
 
 FLUSH_S = 0.2
+CHECK_S = 60.0              # how often to look for anomalies
 MAX_WAITING = 20_000        # if Redis is unreachable, only this many entries are held; the oldest are dropped
 
 
 class Pipeline:
-    def __init__(self, bus: Bus, store: Store, feeds: dict[str, Feed] | None = None, within: dict[str, float] | None = None) -> None:
+    def __init__(self, bus: Bus, store: Store, feeds: dict[str, Feed] | None = None, within: dict[str, float] | None = None, explain=None, announce=None) -> None:
         self.bus, self.store = bus, store
         self.feeds = FEEDS if feeds is None else feeds
         self.status = {name: Status() for name in self.feeds}
@@ -26,6 +28,10 @@ class Pipeline:
         self.topics = Topics()
         self._unsaved: tuple[list, list] = ([], [])
         self._forgot = 0.0
+        self.explain, self.announce = explain, announce    # explain: async term -> a line about it
+        self._notes: set[asyncio.Task] = set()
+        self._checked = 0.0
+        self._model = asyncio.Lock()                       # one question to the model at a time
         self.problem = ""
 
     async def emit(self, event) -> None:
@@ -48,6 +54,7 @@ class Pipeline:
         entries = await self.bus.read(position, block_ms=block_ms)
         await asyncio.to_thread(self.store.save, self.bus.stream, entries)
         self.saved += len(entries)
+        self.topics.watched = set(await asyncio.to_thread(self.store.watches))
         await asyncio.to_thread(self.topics.add, entries)     # only after the counts are safely saved
         await self.save_topics()
         return len(entries)
@@ -61,6 +68,30 @@ class Pipeline:
         if time.time() - self._forgot > 3600:
             await asyncio.to_thread(self.store.forget, time.time())
             self._forgot = time.time()
+
+    async def check(self, now: float) -> list:
+        """Look for anomalies and record them. Returns the new ones."""
+        found = await asyncio.to_thread(self.store.candidates, now)
+        opened = await asyncio.to_thread(self.store.raise_alerts, now, found)
+        for ident, c in opened:
+            if self.announce:
+                self.announce(alerts.sentence(c.kind, c.term, c.detail))
+            if self.explain and c.kind != "volume":
+                task = asyncio.create_task(self._note(ident, c.term))      # the model is slow: nothing waits for it
+                self._notes.add(task)
+                task.add_done_callback(self._notes.discard)
+        return opened
+
+    async def _note(self, ident: int, term: str) -> None:
+        try:
+            async with self._model:
+                note = await self.explain(term)
+            if note:
+                await asyncio.to_thread(self.store.set_note, ident, note)
+                if self.announce:
+                    self.announce(f'  about "{term}" (model\'s guess): {note}')
+        except Exception as exc:                    # an alert without its line is still an alert
+            self.problem = f"no explanation: {type(exc).__name__}: {exc}"[:200]
 
     async def _publisher(self) -> None:
         last_beat = 0.0
@@ -76,6 +107,9 @@ class Pipeline:
         while True:
             try:
                 await self.drain()
+                if time.time() - self._checked >= CHECK_S:
+                    self._checked = time.time()
+                    await self.check(self._checked)
                 self.problem = ""
                 await asyncio.sleep(0.5)
             except asyncio.CancelledError:
@@ -99,7 +133,7 @@ class Pipeline:
                 if report:
                     report(self)
         finally:
-            for t in tasks:
+            for t in [*tasks, *self._notes]:
                 t.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             try:                                    # what had arrived is not thrown away on the way out

@@ -9,7 +9,7 @@ from datetime import timezone
 
 from redis.asyncio import from_url
 
-from . import config, trends
+from . import alerts, config, explain, trends
 from .bus import Bus
 from .news import NewsFeed, RedisSeen
 from .pipeline import Pipeline
@@ -33,7 +33,13 @@ async def run(seconds: float | None) -> None:
     redis = from_url(config.REDIS_URL, decode_responses=True)
     store = Store()
     feeds = dict(FEEDS, news=NewsFeed(RedisSeen(redis)), webhook=WebhookFeed())
-    pipeline = Pipeline(Bus(redis), store, feeds, within={"news": config.NEWS_EVERY_S * 2.5})
+    bus = Bus(redis)
+
+    async def about(term: str) -> str:
+        return await explain.explain(term, await explain.samples(redis, bus.stream, term))
+
+    pipeline = Pipeline(bus, store, feeds, within={"news": config.NEWS_EVERY_S * 2.5}, explain=about if config.MODEL else None,
+                        announce=lambda line: print("ALERT " + line, flush=True))
     try:
         await pipeline.run(seconds, report=report)
     finally:
@@ -91,10 +97,39 @@ def show_topic(term: str) -> None:
         print(f"{minute.astimezone(timezone.utc):%H:%M}         {source:<10} {people:>8}  {feeling(total / scored if scored else None)}")
 
 
+def show_alerts() -> None:
+    store = Store()
+    rows = store.alert_list()
+    store.close()
+    if not rows:
+        print("No alerts in the last 24 hours. They need 30 minutes of history first.")
+        return
+    for opened, closed, kind, term, detail, note in rows:
+        state = "ended" if closed else "open"
+        print(f"{opened.astimezone(timezone.utc):%d %b %H:%M} UTC  {state:<5}  {alerts.sentence(kind, term, detail)}")
+        if note:
+            print(f"{'':<27}model's guess: {note}")
+
+
+def watch(words_: list[str], at: int, remove: bool) -> None:
+    store = Store()
+    if words_:
+        term = " ".join(words_)
+        if remove:
+            print("removed" if store.watch(term, None) else "there was no such watch")
+        else:
+            store.watch(term, at)
+    for term, least in store.watches().items():
+        print(f"watching {term!r}: {least} mentions in 10 minutes")
+    store.close()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="python -m src")
-    ap.add_argument("command", nargs="?", choices=["run", "status", "trends", "topic"], default="run")
-    ap.add_argument("term", nargs="*", help="for topic: the word or name to follow")
+    ap.add_argument("command", nargs="?", choices=["run", "status", "trends", "topic", "alerts", "watch"], default="run")
+    ap.add_argument("term", nargs="*", help="for topic and watch: the word or name")
+    ap.add_argument("--at", type=int, default=10, help="for watch: alert at this many mentions in 10 minutes (default 10)")
+    ap.add_argument("--remove", action="store_true", help="for watch: stop watching")
     ap.add_argument("--seconds", type=float, help="stop after this long (default: until Ctrl+C)")
     args = ap.parse_args()
     try:
@@ -102,6 +137,10 @@ def main() -> int:
             status()
         elif args.command == "trends":
             show_trends()
+        elif args.command == "alerts":
+            show_alerts()
+        elif args.command == "watch":
+            watch(args.term, args.at, args.remove)
         elif args.command == "topic":
             if not args.term:
                 ap.error("say which topic, e.g. python -m src topic christmas")

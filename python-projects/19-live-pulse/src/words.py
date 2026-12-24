@@ -8,6 +8,7 @@ from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 _ANALYZER = SentimentIntensityAnalyzer()
 POSITIVE, NEGATIVE = 0.05, -0.05          # VADER's own suggested cut-offs
 MAX_TERMS = 15
+MAX_HASHTAGS = 6       # more than this is a post fishing for attention: none of its words are counted
 IN_NAMES = {"new", "old", "great", "little", "long", "best"}     # filler on their own, part of a name in "New York"
 
 STOP = frozenset("""
@@ -53,6 +54,16 @@ _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
 _NAME = re.compile(r"\b[A-Z][\w'’\-]+(?:\s+(?:of\s+|de\s+)?[A-Z][\w'’\-]+){1,3}")
 
 
+# Unmistakably adult words, seen in recruitment spam sent from many accounts. A blunt list: new spam will get past it.
+_ADULT = re.compile(r"\b(?:bdsm|nsfw|porn|porno|onlyfans|xxx|nude|nudes|horny|blowjob|milf|hentai|fetish|sex)\b"
+                    r"|야방|펨섭|섹스|섹트|섹블|섹파|신생방|야단라|친목방|조건만남|변태", re.I)
+
+
+def unwanted(source: str, text: str) -> bool:
+    """A Bluesky post to leave out of topics: adult, or stuffed with hashtags. News is never dropped this way."""
+    return source == "bluesky" and (len(_HASHTAG.findall(text)) > MAX_HASHTAGS or bool(_ADULT.search(text)))
+
+
 def terms(source: str, lang: str, text: str) -> list[str]:
     """The topics a message mentions, each once, lower case.
 
@@ -63,7 +74,10 @@ def terms(source: str, lang: str, text: str) -> list[str]:
         title = re.sub(r"\s*\([^)]*\)$", "", text).strip().lower()
         return [title] if len(title) >= 3 else []
     clean = _NOISE.sub(" ", text).replace("’", "'")
-    found = [t.lower() for t in _HASHTAG.findall(clean) if not t.isdigit()]
+    if unwanted(source, text):
+        return []
+    tags = _HASHTAG.findall(clean)
+    found = [t.lower() for t in tags if not t.isdigit()]
     if lang in ("en", "?"):
         clean = _HASHTAG.sub(" ", clean)
         for name in _NAME.findall(clean):

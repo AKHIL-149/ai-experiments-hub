@@ -49,8 +49,8 @@ def test_a_wikipedia_title_is_one_topic():
 
 
 def test_a_message_has_a_limited_number_of_topics_each_once():
-    text = " ".join(f"#tag{i} #tag{i}" for i in range(30))
-    assert words.terms("bluesky", "en", text) == [f"tag{i}" for i in range(words.MAX_TERMS)]
+    names = [f"zz{c}{d}" for c in "abcde" for d in "fghij"]
+    assert words.terms("bluesky", "en", " ".join(f"{n} {n}" for n in names)) == names[: words.MAX_TERMS]
 
 
 def test_mood_is_judged_only_where_it_can_be():

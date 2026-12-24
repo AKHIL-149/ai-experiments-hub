@@ -1,6 +1,6 @@
 # Live Pulse (project 19)
 
-What is spiking online right now, from real live feeds. **Steps 1 to 3 of 8 are built:** four live sources, the pipeline, sentiment and topic trends. There are no alerts or web page yet.
+What is spiking online right now, from real live feeds. **Steps 1 to 4 of 8 are built:** four live sources, the pipeline, sentiment and topic trends, anomaly detection and alerts. There is no web page yet.
 
 ## Run it
 
@@ -13,6 +13,8 @@ python -m src                 # reads the live sources until Ctrl+C
 python -m src status          # the last 10 minutes, per source
 python -m src trends          # what is being mentioned more than usual
 python -m src topic lisbon    # one word or name, minute by minute
+python -m src alerts          # alerts from the last 24 hours
+python -m src watch lisbon --at 10    # alert at 10 mentions in 10 minutes (--remove to stop)
 ```
 
 ## What it reads
@@ -38,6 +40,23 @@ A story is counted once however often a feed repeats it, also across restarts. W
 - **Mood** comes from [VADER](https://github.com/cjhutto/vaderSentiment), a word-list scorer made for social posts: English only, fast, and often wrong about sarcasm. One opinion per account per topic.
 - **What this cannot tell you:** words said by only one person in a minute on Bluesky are not stored, so a very thin topic reads lower than it was; this applies to the usual level and the present one alike. "Usual" is one day at most, so a daily rhythm (morning, night) can look like a trend.
 
+## Alerts
+
+Checked once a minute while the program runs, on finished minutes only. The bar is far above the trends list.
+
+| Alert | When |
+|---|---|
+| **Spike** | in 5 minutes, at least 4 times usual and well beyond chance, at least 20 mentions on Bluesky (4 Wikipedia edits, 3 headlines or own events), and lasting: 3 of the minutes on Bluesky, 2 on Wikipedia with two editors in one of them |
+| **Mood turn** | the average feeling about a topic moved by 0.4 or more, with 20 opinions now and 60 before |
+| **Volume** | all of Bluesky or Wikipedia is at least half as busy again, or half as busy, and far outside its usual variation |
+| **Watch** | your word reached your number |
+
+No spike, mood or volume alert appears until there are 30 minutes of history. A word inside a spiking phrase ("eve" in "christmas eve") joins that alert. An alert ends after 10 minutes without its condition, and the same one does not reopen for an hour. Bluesky posts with more than 6 hashtags, or with an unmistakably adult word, are left out of topics and alerts and are never shown to the model. This was added because adult recruitment spam from many accounts, mostly in Korean, filled the first live run with dozens of false alerts. It is a short blunt list: new spam will get past it, and it also drops the occasional innocent post.
+
+**The model's line.** For each new alert except volume, your local Ollama model (`llama3.1:8b`; set `LIVE_PULSE_MODEL` to change it or to nothing to turn it off) is shown up to 15 recent messages and asked what they are about. It is labelled as a guess: it can be wrong, and the messages are strangers' words that could try to steer it, so its answer is only displayed, never acted on. These one-line summaries are the only words derived from posts that are stored in PostgreSQL.
+
+**Limits.** Spam from many accounts with differing wording and few hashtags still looks like real interest. One day of history is at most one "usual", so daily rhythms and holidays can raise alerts. How often alerts are false has **not been measured yet**; that is step 8.
+
 ## Your own events
 
 While the program runs:
@@ -53,7 +72,7 @@ It listens only on this computer. It insists on a JSON content type and a local 
 feeds -> Redis Stream -> counts per minute in PostgreSQL
 
 - **Names are dropped on arrival.** No Wikipedia user name or Bluesky account id gets past the parser. To count different people, each is turned into a scrambled code with a key that changes at every start; the codes stay in the Redis Stream and in memory and never reach PostgreSQL.
-- **Text is short-lived.** Titles and post text stay only in the Redis Stream on this computer, capped at 200,000 entries (about half an hour). PostgreSQL holds numbers only: counts per source, minute and language, mood totals, and for 7 days how many mentioned each topic word. Posts their authors labelled as adult or graphic are skipped.
+- **Text is short-lived.** Titles and post text stay only in the Redis Stream on this computer, capped at 200,000 entries (about half an hour). Apart from the model's one-line summaries of alerts, PostgreSQL holds numbers only: counts per source, minute and language, mood totals, and for 7 days how many mentioned each topic word. Posts their authors labelled as adult or graphic are skipped.
 - **A dropped connection** is retried (after 1, 2, 4 ... 30 seconds) from the last position seen.
 - **Silence is not zero.** Each minute records how many seconds each feed was actually delivering, so a lost connection is not later mistaken for a quiet world. A minute filled partly by catching up after a drop shows fewer seconds than it really has.
 - **Counted once.** The read position is saved in the same transaction as the counts, so stopping the program does not double count. If it stays stopped or the database stays down long enough for the stream to fill, the oldest entries are lost.
@@ -62,7 +81,7 @@ feeds -> Redis Stream -> counts per minute in PostgreSQL
 
 ```bash
 createdb live_pulse_test
-python -m pytest              # 135 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
+python -m pytest              # 197 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
 python -m pytest -m live      # 3 tests against the real sources
 ```
 

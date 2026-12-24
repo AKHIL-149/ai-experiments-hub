@@ -22,6 +22,7 @@ class Topic:
 class Topics:
     def __init__(self) -> None:
         self.minutes: dict[tuple[float, str], dict[str, Topic]] = {}
+        self.watched: set[str] = set()                  # stored however few mention them
 
     def add(self, entries: list[tuple[str, dict]]) -> None:
         for ident, f in entries:
@@ -57,6 +58,6 @@ class Topics:
             least = MIN_PEOPLE.get(source, 1)
             for term, t in self.minutes.pop((minute, source)).items():
                 people = min(len(t.people), len(t.texts))
-                if people >= least:
+                if people >= least or term in self.watched:
                     rows.append((source, minute, term, people, t.scored, t.total, t.positive, t.negative))
         return done, rows

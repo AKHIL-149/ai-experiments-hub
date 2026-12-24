@@ -10,9 +10,9 @@ from collections import Counter
 from datetime import datetime, timezone
 
 import psycopg2
-from psycopg2.extras import execute_values
+from psycopg2.extras import Json, execute_values
 
-from . import config, trends, words
+from . import alerts, config, trends, words
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS minute_counts (
@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS topic_counts (
 CREATE INDEX IF NOT EXISTS topic_counts_minute ON topic_counts (minute);
 CREATE INDEX IF NOT EXISTS topic_counts_term ON topic_counts (term, minute);
 CREATE TABLE IF NOT EXISTS topic_minutes (source text NOT NULL, minute timestamptz NOT NULL, PRIMARY KEY (source, minute));
+CREATE TABLE IF NOT EXISTS watches (term text PRIMARY KEY, at_least integer NOT NULL);
+CREATE TABLE IF NOT EXISTS alerts (
+    id serial PRIMARY KEY, key text NOT NULL, kind text NOT NULL, term text NOT NULL, detail jsonb NOT NULL,
+    opened timestamptz NOT NULL, last_seen timestamptz NOT NULL, closed timestamptz, peak double precision NOT NULL,
+    note text NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS alerts_key ON alerts (key, id);
 CREATE TABLE IF NOT EXISTS positions (stream text PRIMARY KEY, last_id text NOT NULL);
 """
 
@@ -148,13 +154,14 @@ class Store:
     def _spans(self, cur, now: float, window: int) -> tuple[datetime, datetime]:
         return minute_of(now - trends.BASELINE_H * 3600), minute_of(now - (window + 2) * 60)
 
-    def covered(self, cur, start: datetime, edge: datetime) -> dict[str, tuple[float, float]]:
+    def covered(self, cur, start: datetime, edge: datetime, end: datetime | None = None) -> dict[str, tuple[float, float]]:
         """source -> (minutes listened to since `edge`, and before it), counting only minutes whose topics were saved."""
         cur.execute("""
             SELECT t.source, COALESCE(SUM(c.seconds) FILTER (WHERE t.minute >= %(edge)s), 0) / 60.0,
                              COALESCE(SUM(c.seconds) FILTER (WHERE t.minute < %(edge)s), 0) / 60.0
             FROM topic_minutes t JOIN coverage c ON c.source = t.source AND c.minute = t.minute
-            WHERE t.minute >= %(start)s GROUP BY t.source""", {"start": start, "edge": edge})
+            WHERE t.minute >= %(start)s AND (%(end)s::timestamptz IS NULL OR t.minute < %(end)s)
+            GROUP BY t.source""", {"start": start, "edge": edge, "end": end})
         return {s: (float(a), float(b)) for s, a, b in cur.fetchall()}
 
     def trending(self, now: float, window: int = trends.WINDOW_MIN, limit: int = 15):
@@ -178,4 +185,94 @@ class Store:
             cur.execute("SELECT minute, source, people, scored, total FROM topic_counts "
                         "WHERE term = %s AND minute > now() - make_interval(mins => %s) ORDER BY minute, source",
                         (" ".join(term.lower().split()), minutes))
+            return cur.fetchall()
+
+    # ---- watches and alerts ----------------------------------------------------------------------------------------
+
+    def watches(self) -> dict[str, int]:
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT term, at_least FROM watches ORDER BY term")
+            return dict(cur.fetchall())
+
+    def watch(self, term: str, at_least: int | None) -> bool:
+        """Set a watch, or remove it with None. False if there was nothing to remove."""
+        term = " ".join(term.lower().split())[:100]
+        with self.db, self.db.cursor() as cur:
+            if at_least is None:
+                cur.execute("DELETE FROM watches WHERE term = %s", (term,))
+                return cur.rowcount > 0
+            cur.execute("INSERT INTO watches VALUES (%s, %s) ON CONFLICT (term) DO UPDATE SET at_least = EXCLUDED.at_least",
+                        (term, max(1, at_least)))
+        return True
+
+    def topic_rows(self, cur, start: datetime, edge: datetime, end: datetime, terms: list[str] | None = None) -> list[alerts.TopicRow]:
+        """Every topic mentioned between edge and end, with what it did from start to edge."""
+        cur.execute("""
+            SELECT source, term,
+                   COALESCE(SUM(people) FILTER (WHERE minute >= %(edge)s), 0), COALESCE(SUM(people) FILTER (WHERE minute < %(edge)s), 0),
+                   COUNT(*) FILTER (WHERE minute >= %(edge)s), COALESCE(MAX(people) FILTER (WHERE minute >= %(edge)s), 0),
+                   COALESCE(SUM(scored) FILTER (WHERE minute >= %(edge)s), 0), COALESCE(SUM(total) FILTER (WHERE minute >= %(edge)s), 0),
+                   COALESCE(SUM(scored) FILTER (WHERE minute < %(edge)s), 0), COALESCE(SUM(total) FILTER (WHERE minute < %(edge)s), 0)
+            FROM topic_counts
+            WHERE minute >= %(start)s AND minute < %(end)s
+              AND (source, term) IN (SELECT source, term FROM topic_counts WHERE minute >= %(edge)s AND minute < %(end)s
+                                     AND (%(terms)s::text[] IS NULL OR term = ANY(%(terms)s::text[])))
+            GROUP BY source, term""", {"start": start, "edge": edge, "end": end, "terms": terms})
+        return [alerts.TopicRow(r[0], r[1], int(r[2]), int(r[3]), int(r[4]), int(r[5]), int(r[6]), float(r[7]), int(r[8]), float(r[9]))
+                for r in cur.fetchall()]
+
+    def candidates(self, now: float) -> list[alerts.Candidate]:
+        """What deserves an alert at `now`, looking only at minutes that are over and saved."""
+        end = minute_of(now - 60)                       # the minute before this one may still be settling
+        edge = minute_of(now - 60 - alerts.WINDOW_MIN * 60)
+        ten = minute_of(now - 60 - 600)
+        start = minute_of(now - trends.BASELINE_H * 3600)
+        wanted = self.watches()
+        with self.db, self.db.cursor() as cur:
+            covered = self.covered(cur, start, edge, end)
+            rows = self.topic_rows(cur, start, edge, end)
+            found = alerts.spikes(rows, covered) + alerts.mood_turns(rows)
+            if wanted:
+                found += alerts.watches(self.topic_rows(cur, start, ten, end, list(wanted)), wanted)
+            for source in alerts.VOLUME_SOURCES:
+                cur.execute("""
+                    SELECT c.minute >= %(edge)s, COALESCE(SUM(m.events), 0) * 60.0 / c.seconds
+                    FROM coverage c LEFT JOIN minute_counts m ON m.source = c.source AND m.minute = c.minute
+                    WHERE c.source = %(source)s AND c.seconds >= 55 AND c.minute >= %(start)s AND c.minute < %(end)s
+                    GROUP BY c.minute, c.seconds""", {"source": source, "start": start, "edge": edge, "end": end})
+                values = cur.fetchall()
+                c = alerts.volume(source, [float(v) for is_now, v in values if is_now], [float(v) for is_now, v in values if not is_now])
+                if c:
+                    found.append(c)
+        return found
+
+    def raise_alerts(self, now: float, found: list[alerts.Candidate]) -> list[tuple[int, alerts.Candidate]]:
+        """Record what was found. Returns only the alerts that are new."""
+        stamp = datetime.fromtimestamp(now, tz=timezone.utc)
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT DISTINCT ON (key) id, key, extract(epoch FROM last_seen), extract(epoch FROM closed), peak "
+                        "FROM alerts ORDER BY key, id DESC")
+            known = [alerts.Open(i, k, float(seen), None if closed is None else float(closed), peak) for i, k, seen, closed, peak in cur.fetchall()]
+            new, refresh, close = alerts.reconcile(known, found, now)
+            for ident, c, peak in refresh:
+                cur.execute("UPDATE alerts SET key = %s, term = %s, last_seen = %s, detail = %s, peak = %s WHERE id = %s",
+                            (c.key, c.term, stamp, Json(c.detail), peak, ident))
+            if close:
+                cur.execute("UPDATE alerts SET closed = %s WHERE id = ANY(%s)", (stamp, close))
+            opened = []
+            for c in new:
+                cur.execute("INSERT INTO alerts (key, kind, term, detail, opened, last_seen, peak) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                            (c.key, c.kind, c.term, Json(c.detail), stamp, stamp, c.score))
+                opened.append((cur.fetchone()[0], c))
+        return opened
+
+    def set_note(self, ident: int, note: str) -> None:
+        with self.db, self.db.cursor() as cur:
+            cur.execute("UPDATE alerts SET note = %s WHERE id = %s", (note, ident))
+
+    def alert_list(self, hours: int = 24, limit: int = 30):
+        """(opened, closed, kind, term, detail, note), newest first."""
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT opened, closed, kind, term, detail, note FROM alerts WHERE opened > now() - make_interval(hours => %s) "
+                        "ORDER BY opened DESC, peak DESC LIMIT %s", (hours, limit))
             return cur.fetchall()
