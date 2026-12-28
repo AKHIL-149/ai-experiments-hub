@@ -53,7 +53,7 @@ Checked once a minute while the program runs, on finished minutes only. The bar 
 | **Volume** | all of Bluesky or Wikipedia is at least half as busy again, or half as busy, and far outside its usual variation |
 | **Watch** | your word reached your number |
 
-No spike, mood or volume alert appears until there are 30 minutes of history. A word inside a spiking phrase ("eve" in "christmas eve") joins that alert. An alert ends after 10 minutes without its condition, and the same one does not reopen for an hour. Bluesky posts with more than 6 hashtags, or with an unmistakably adult word, are left out of topics and alerts and are never shown to the model. This was added because adult recruitment spam from many accounts, mostly in Korean, filled the first live run with dozens of false alerts. It is a short blunt list: new spam will get past it, and it also drops the occasional innocent post.
+No spike, mood or volume alert appears until there are 30 minutes of history. A **single word seen only on Bluesky** must also be about something: at least a quarter of its recent posts need another unusual word in common ("bombed" shared "cuba" in almost half; "among" shared nothing in more than one in ten). This was added because mood alerts on filler words were common. The cut-off was set from 13 real cases and its effect on accuracy is not yet measured. A word inside a spiking phrase ("eve" in "christmas eve") joins that alert. An alert ends after 10 minutes without its condition, and the same one does not reopen for an hour. Bluesky posts with more than 6 hashtags, or with an unmistakably adult word, are left out of topics and alerts and are never shown to the model. This was added because adult recruitment spam from many accounts, mostly in Korean, filled the first live run with dozens of false alerts. It is a short blunt list: new spam will get past it, and it also drops the occasional innocent post.
 
 **The model's line.** For each new alert except volume, your local Ollama model (`llama3.1:8b`; set `LIVE_PULSE_MODEL` to change it or to nothing to turn it off) is shown up to 15 recent messages and asked what they are about. It is labelled as a guess: it can be wrong, and the messages are strangers' words that could try to steer it, so its answer is only displayed, never acted on. Apart from single topic words, these one-line summaries are the only thing derived from posts that is stored in PostgreSQL.
 
@@ -122,7 +122,7 @@ feeds -> Redis Stream -> counts per minute in PostgreSQL
 
 ```bash
 createdb live_pulse_test
-python -m pytest              # 236 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
+python -m pytest              # 244 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
 python -m pytest -m live      # 3 tests against the real sources
 ```
 

@@ -2,7 +2,7 @@
 saying a feed was delivering during that second (so that silence and a lost connection are not confused)."""
 from __future__ import annotations
 
-from . import config
+from . import config, words
 from .events import Event
 
 
@@ -52,3 +52,11 @@ class Bus:
     async def headlines(self, since: float) -> list[str]:
         """Newest first."""
         return await self.redis.zrevrangebyscore(f"{self.stream}:headlines", "+inf", since)
+
+    async def posts(self, since: float, until: float, look_back: int = 80_000) -> list[str]:
+        """Bluesky posts from that time that are still in the stream and not left out of topics, newest first."""
+        out = []
+        for _, f in await self.redis.xrevrange(self.stream, count=look_back):
+            if f.get("k") == "e" and f.get("s") == "bluesky" and since <= float(f["t"]) <= until and not words.unwanted("bluesky", f["x"]):
+                out.append(f["x"])
+        return out

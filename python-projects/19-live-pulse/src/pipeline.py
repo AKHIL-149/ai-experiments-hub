@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from . import alerts, stories
+from . import alerts, coherent, stories
 from .bus import Bus, beat_fields, event_fields
 from .sources import FEEDS, Feed, Status, follow
 from .store import Store
@@ -74,6 +74,9 @@ class Pipeline:
     async def check(self, now: float) -> list:
         """Look for anomalies and record them. Returns the new ones."""
         found = await asyncio.to_thread(self.store.candidates, now)
+        if self.bus and any(coherent.needs_check(c) for c in found):
+            posts = await self.bus.posts(now - coherent.LOOK_BACK_S, now)
+            found = await asyncio.to_thread(coherent.keep, found, posts)
         shared = await asyncio.to_thread(self.store.story_candidates, now)
         if shared:
             headlines = await self.bus.headlines(now - stories.NEWS_MIN * 60) if self.bus else []

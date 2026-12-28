@@ -44,6 +44,7 @@ waiting wanna watch watching way weird welcome whatever whole wife win wish wond
 wrong yall yay yep y'all
 bit dec end jan feb apr jun jul aug sep sept oct nov
 youtu youtube bluesky bsky gif lmfao omg imo idk thx pls
+among amongst beyond simply largely taken felt telling starts plz
 ass asshole bitch bullshit crap dick fuck fucked fucker fucking fucks motherfucker piss shit shitty wtf
 """.split())
 
