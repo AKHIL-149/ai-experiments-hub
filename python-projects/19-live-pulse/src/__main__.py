@@ -7,9 +7,10 @@ import sys
 import time
 from datetime import timezone
 
+import numpy as np
 from redis.asyncio import from_url
 
-from . import alerts, config, explain, trends
+from . import alerts, config, explain, forecast, trends
 from .bus import Bus
 from .news import NewsFeed, RedisSeen
 from .pipeline import Pipeline
@@ -126,6 +127,14 @@ def show_stories() -> None:
             print(f"    model's guess: {note}")
 
 
+def show_forecast() -> None:
+    store = Store()
+    now = time.time()
+    for source in alerts.VOLUME_SOURCES:
+        print(forecast.sentence(source, forecast.judge(np.array(store.series(source, now)))))
+    store.close()
+
+
 def watch(words_: list[str], at: int, remove: bool) -> None:
     store = Store()
     if words_:
@@ -141,7 +150,7 @@ def watch(words_: list[str], at: int, remove: bool) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(prog="python -m src")
-    ap.add_argument("command", nargs="?", choices=["run", "status", "trends", "topic", "alerts", "stories", "watch"], default="run")
+    ap.add_argument("command", nargs="?", choices=["run", "status", "trends", "topic", "alerts", "stories", "forecast", "watch"], default="run")
     ap.add_argument("term", nargs="*", help="for topic and watch: the word or name")
     ap.add_argument("--at", type=int, default=10, help="for watch: alert at this many mentions in 10 minutes (default 10)")
     ap.add_argument("--remove", action="store_true", help="for watch: stop watching")
@@ -156,6 +165,8 @@ def main() -> int:
             show_alerts()
         elif args.command == "stories":
             show_stories()
+        elif args.command == "forecast":
+            show_forecast()
         elif args.command == "watch":
             watch(args.term, args.at, args.remove)
         elif args.command == "topic":

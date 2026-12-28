@@ -1,6 +1,6 @@
 # Live Pulse (project 19)
 
-What is spiking online right now, from real live feeds. **Steps 1 to 5 of 8 are built:** four live sources, the pipeline, sentiment and topic trends, anomaly detection and alerts, and matching one subject across sources. There is no web page yet.
+What is spiking online right now, from real live feeds. **Steps 1 to 6 of 8 are built:** four live sources, the pipeline, sentiment and topic trends, anomaly detection and alerts, matching one subject across sources, and forecasting (not yet shown to work on real data). There is no web page yet.
 
 ## Run it
 
@@ -15,6 +15,7 @@ python -m src trends          # what is being mentioned more than usual
 python -m src topic lisbon    # one word or name, minute by minute
 python -m src alerts          # alerts from the last 24 hours
 python -m src stories         # subjects seen in more than one source, with headlines
+python -m src forecast        # how busy each feed will be in 15 minutes, only if that can be backed up
 python -m src watch lisbon --at 10    # alert at 10 mentions in 10 minutes (--remove to stop)
 ```
 
@@ -73,6 +74,18 @@ A shared word alone means little, so a **single** word needs Bluesky at 3 times 
 
 **Limits.** Matching is by the words themselves: a headline saying "the president" is not matched with a name, and Wikipedia titles in other languages are not matched with English talk. It says these sources mention the same thing at the same time, **not** that one caused another or that they mean the same event. A first replay over about 70 recorded minutes gave three stories: one clear match, one true but unsurprising ("christmas eve" on Christmas Eve), and one that looked like noise ("coast"). That is far too little to say how often it is wrong.
 
+## Forecasts
+
+`python -m src forecast` looks 15 minutes ahead at how busy Bluesky and Wikipedia will be. Guessing "the same as just now" is hard to beat, so a forecast has to earn its place each time:
+
+1. Go back through up to 7 days of recorded minutes, forecasting each quarter hour from only what came before it.
+2. Use the earlier half of those tests to pick a method: drifting back to the hour's average, carrying on the recent trend, or a small linear model refitted each time.
+3. Use the later half, which played no part in the choice, to judge it. It is shown only if it is at least 5% closer than the better plain guess, over at least 12 separate quarter hours.
+
+That needs about 7½ hours of recording. A shown forecast comes with the range that held 8 times in 10, and how much better it was. Otherwise the command says why there is none. **Whether anything beats the plain guess on these real feeds is not yet known.** Only made-up series in the tests have been used so far. Single topics are not forecast: most are too thin.
+
+**The computer has to stay awake while recording.** A first 9-hour attempt was spoiled by a closed lid: the program woke now and then and caught up on missed posts, but minutes not heard live are marked incomplete and are not used for forecasts, alerts or trends. That run also saved about 10% fewer entries than the feeds delivered, probably because catch-up bursts overran the 200,000-entry Redis Stream before they could be counted; this has not been confirmed or fixed.
+
 ## Your own events
 
 While the program runs:
@@ -97,7 +110,7 @@ feeds -> Redis Stream -> counts per minute in PostgreSQL
 
 ```bash
 createdb live_pulse_test
-python -m pytest              # 211 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
+python -m pytest              # 224 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
 python -m pytest -m live      # 3 tests against the real sources
 ```
 

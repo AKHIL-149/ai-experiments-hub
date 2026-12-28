@@ -266,6 +266,23 @@ class Store:
             mentions = [stories.Mention(s, t, int(n), int(b), float(f or 0)) for s, t, n, b, f in cur.fetchall()]
         return stories.find(mentions, covered)
 
+    def series(self, source: str, now: float, days: int = KEEP_DAYS) -> list[float]:
+        """Events a minute from the first minute recorded up to the last finished one, NaN where nothing listened."""
+        end = minute_of(now - 60)
+        with self.db, self.db.cursor() as cur:
+            cur.execute("""
+                SELECT extract(epoch FROM c.minute), COALESCE(SUM(m.events), 0) * 60.0 / c.seconds
+                FROM coverage c LEFT JOIN minute_counts m ON m.source = c.source AND m.minute = c.minute
+                WHERE c.source = %s AND c.seconds >= 55 AND c.minute >= %s AND c.minute < %s
+                GROUP BY c.minute, c.seconds ORDER BY c.minute""", (source, minute_of(now - days * 86400), end))
+            rows = [(float(t), float(v)) for t, v in cur.fetchall()]
+        if not rows:
+            return []
+        values = [float("nan")] * int((end.timestamp() - rows[0][0]) // 60)
+        for t, v in rows:
+            values[int((t - rows[0][0]) // 60)] = v
+        return values
+
     def raise_alerts(self, now: float, found: list[alerts.Candidate]) -> list[tuple[int, alerts.Candidate]]:
         """Record what was found. Returns only the alerts that are new."""
         stamp = datetime.fromtimestamp(now, tz=timezone.utc)
