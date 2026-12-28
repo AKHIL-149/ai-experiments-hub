@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import psycopg2
 from psycopg2.extras import Json, execute_values
 
-from . import alerts, config, stories, trends, words
+from . import alerts, config, stories, topics, trends, words
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS minute_counts (
@@ -168,14 +168,15 @@ class Store:
         """(trends, {source: (minutes now, minutes before)})."""
         with self.db, self.db.cursor() as cur:
             start, edge = self._spans(cur, now, window)
-            covered = self.covered(cur, start, edge)
+            end = minute_of(now + 60)                                    # for a past `now`, nothing that came after it
+            covered = self.covered(cur, start, edge, end)
             cur.execute("""
                 SELECT source, term, SUM(people) FILTER (WHERE minute >= %(edge)s),
                        COALESCE(SUM(people) FILTER (WHERE minute < %(edge)s), 0),
                        COALESCE(SUM(scored) FILTER (WHERE minute >= %(edge)s), 0),
                        COALESCE(SUM(total) FILTER (WHERE minute >= %(edge)s), 0)
-                FROM topic_counts WHERE minute >= %(start)s GROUP BY source, term
-                HAVING SUM(people) FILTER (WHERE minute >= %(edge)s) >= 1""", {"start": start, "edge": edge})
+                FROM topic_counts WHERE minute >= %(start)s AND minute < %(end)s GROUP BY source, term
+                HAVING SUM(people) FILTER (WHERE minute >= %(edge)s) >= 1""", {"start": start, "edge": edge, "end": end})
             rows = [(s, term, int(n), int(b), int(sc), float(t)) for s, term, n, b, sc, t in cur.fetchall()]
         return trends.rank(rows, covered, limit), covered
 
@@ -282,6 +283,74 @@ class Store:
         for t, v in rows:
             values[int((t - rows[0][0]) // 60)] = v
         return values
+
+    # ---- for the dashboard -----------------------------------------------------------------------------------------
+
+    def minutes(self, at: float, span: int) -> dict[str, list[list]]:
+        """source -> one [epoch, events or null, seconds listened] for each of the `span` minutes up to `at`."""
+        last = minute_of(at).timestamp()
+        first = last - (span - 1) * 60
+        with self.db, self.db.cursor() as cur:
+            cur.execute("""
+                SELECT c.source, extract(epoch FROM c.minute), c.seconds, COALESCE(SUM(m.events), 0)
+                FROM coverage c LEFT JOIN minute_counts m ON m.source = c.source AND m.minute = c.minute
+                WHERE c.minute >= %s AND c.minute <= %s GROUP BY c.source, c.minute, c.seconds""",
+                        (minute_of(first), minute_of(last)))
+            seen = {(source, float(t)): (int(n), int(sec)) for source, t, sec, n in cur.fetchall()}
+        out: dict[str, list[list]] = {}
+        for source in sorted({s for s, _ in seen}):
+            out[source] = [[first + i * 60, *seen.get((source, first + i * 60), (None, 0))] for i in range(span)]
+        return out
+
+    def last_marks(self, at: float) -> dict[str, float]:
+        """source -> the end of the last stretch it was heard delivering, no later than `at`."""
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT DISTINCT ON (source) source, extract(epoch FROM minute), seconds FROM coverage "
+                        "WHERE minute <= %s AND minute > %s ORDER BY source, minute DESC", (minute_of(at), minute_of(at - 86400)))
+            return {source: min(at, float(t) + sec) for source, t, sec in cur.fetchall()}
+
+    def stretches(self, gap_min: int = 5, days: int = KEEP_DAYS) -> list[list[float]]:
+        """[from, to] of each unbroken run of full minutes, oldest first: what there is to replay."""
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT DISTINCT extract(epoch FROM minute) FROM coverage WHERE seconds >= 55 AND source IN ('wikipedia', 'bluesky') "
+                        "AND minute > now() - make_interval(days => %s) ORDER BY 1", (days,))
+            out: list[list[float]] = []
+            for (value,) in cur.fetchall():
+                t = float(value)
+                if out and t - out[-1][1] <= gap_min * 60:
+                    out[-1][1] = t + 60
+                else:
+                    out.append([t, t + 60])
+        return out
+
+    def alerts_at(self, at: float, hours: int = 24, limit: int = 30) -> list[tuple]:
+        """As alert_list, as of `at`: (opened epoch, closed epoch or None if still open then, kind, term, detail, note)."""
+        stamp = datetime.fromtimestamp(at, tz=timezone.utc)
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT extract(epoch FROM opened), CASE WHEN closed <= %(at)s THEN extract(epoch FROM closed) END, "
+                        "kind, term, detail, note FROM alerts WHERE opened <= %(at)s AND opened > %(at)s - make_interval(hours => %(hours)s) "
+                        "ORDER BY opened DESC, peak DESC LIMIT %(limit)s", {"at": stamp, "hours": hours, "limit": limit})
+            return [(float(o), None if c is None else float(c), k, t, d, n) for o, c, k, t, d, n in cur.fetchall()]
+
+    def topic_series(self, term: str, at: float, span: int) -> list[list]:
+        """[epoch, source, mentions, mood or null] for one topic in the `span` minutes up to `at`."""
+        last = minute_of(at).timestamp()
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT extract(epoch FROM minute), source, people, scored, total FROM topic_counts "
+                        "WHERE term = %s AND minute >= %s AND minute <= %s ORDER BY minute, source",
+                        (term, minute_of(last - (span - 1) * 60), minute_of(last)))
+            return [[float(t), source, people, round(total / scored, 2) if scored else None] for t, source, people, scored, total in cur.fetchall()]
+
+    def heard(self, at: float, span: int) -> dict[str, list[float]]:
+        """source -> the minutes in the `span` up to `at` that were fully heard and whose topics have had time to be saved."""
+        last = minute_of(at).timestamp()
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT source, extract(epoch FROM minute) FROM coverage WHERE seconds >= 55 AND minute >= %s AND minute <= %s ORDER BY 1, 2",
+                        (minute_of(last - (span - 1) * 60), minute_of(at - topics.SETTLE_S)))
+            out: dict[str, list[float]] = {}
+            for source, t in cur.fetchall():
+                out.setdefault(source, []).append(float(t))
+        return out
 
     def raise_alerts(self, now: float, found: list[alerts.Candidate]) -> list[tuple[int, alerts.Candidate]]:
         """Record what was found. Returns only the alerts that are new."""

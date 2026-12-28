@@ -11,6 +11,7 @@ from .store import Store
 from .topics import Topics
 
 FLUSH_S = 0.2
+BATCH = 5000                # entries moved into the database at a time
 CHECK_S = 60.0              # how often to look for anomalies
 MAX_WAITING = 20_000        # if Redis is unreachable, only this many entries are held; the oldest are dropped
 
@@ -51,7 +52,7 @@ class Pipeline:
     async def drain(self, block_ms: int = 1000) -> int:
         """Move one batch from the stream into the database."""
         position = await asyncio.to_thread(self.store.position, self.bus.stream)
-        entries = await self.bus.read(position, block_ms=block_ms)
+        entries = await self.bus.read(position, count=BATCH, block_ms=block_ms)
         await self.bus.keep_headlines([(float(f["t"]), f["x"]) for _, f in entries if f.get("k") == "e" and f.get("s") == "news"])
         await asyncio.to_thread(self.store.save, self.bus.stream, entries)
         self.saved += len(entries)
@@ -111,12 +112,13 @@ class Pipeline:
     async def _writer(self) -> None:
         while True:
             try:
-                await self.drain()
+                moved = await self.drain()
                 if time.time() - self._checked >= CHECK_S:
                     self._checked = time.time()
                     await self.check(self._checked)
                 self.problem = ""
-                await asyncio.sleep(0.5)
+                if moved < BATCH:                  # behind (a catch-up burst): take the next lot at once
+                    await asyncio.sleep(0.5)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:               # a database or Redis restart must not stop the feeds

@@ -1,6 +1,6 @@
 # Live Pulse (project 19)
 
-What is spiking online right now, from real live feeds. **Steps 1 to 6 of 8 are built:** four live sources, the pipeline, sentiment and topic trends, anomaly detection and alerts, matching one subject across sources, and forecasting (not yet shown to work on real data). There is no web page yet.
+What is spiking online right now, from real live feeds. **Steps 1 to 7 of 8 are built:** four live sources, the pipeline, sentiment and topic trends, anomaly detection and alerts, matching one subject across sources, forecasting (not yet shown to work on real data), and a live dashboard with replay.
 
 ## Run it
 
@@ -86,6 +86,18 @@ That needs about 7½ hours of recording. A shown forecast comes with the range t
 
 **The computer has to stay awake while recording.** A first 9-hour attempt was spoiled by a closed lid: the program woke now and then and caught up on missed posts, but minutes not heard live are marked incomplete and are not used for forecasts, alerts or trends. That run also saved about 10% fewer entries than the feeds delivered, probably because catch-up bursts overran the 200,000-entry Redis Stream before they could be counted; this has not been confirmed or fixed.
 
+## Dashboard
+
+With the recorder (`python -m src`) running in one terminal, start this in another and open http://127.0.0.1:8020:
+
+```
+python -m src web
+```
+
+It only reads what the recorder saved, so starting or stopping it loses nothing. It shows each feed minute by minute (a break in a line is time that was not recorded), stories, alerts, trends, a topic lookup and the forecasts, and updates every 5 seconds. **Replay** steps through any recorded stretch of 10 minutes or more; alerts and stories show their latest numbers, and forecasts are not replayed. It answers only this computer.
+
+The built page is included. To change it: `cd web && npm ci && npm run build`, and `npm test` for its tests.
+
 ## Your own events
 
 While the program runs:
@@ -110,7 +122,7 @@ feeds -> Redis Stream -> counts per minute in PostgreSQL
 
 ```bash
 createdb live_pulse_test
-python -m pytest              # 224 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
+python -m pytest              # 236 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
 python -m pytest -m live      # 3 tests against the real sources
 ```
 
