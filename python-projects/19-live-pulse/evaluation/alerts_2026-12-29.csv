@@ -1,0 +1,62 @@
+time,kind,word,verdict,happening,judged from
+11:28,spike,bookstore,unclear,,the word and the alerts around it
+11:30,spike,area forecast discussion,routine,,the word and the alerts around it
+11:31,spike,afd,routine,,the word and the alerts around it
+11:32,story,tool,noise,,headline
+11:32,spike,tue,noise,,the word and the alerts around it
+11:36,spike,und,noise,,the word and the alerts around it
+11:49,mood,lower,noise,,the word and the alerts around it
+11:50,spike,memq,unclear,,the word and the alerts around it
+11:52,spike,cst,routine,,the word and the alerts around it
+12:04,spike,advisory,routine,,the word and the alerts around it
+12:06,spike,gamedev,unclear,,the word and the alerts around it
+12:06,spike,new year's,routine,,the word and the alerts around it
+12:10,spike,iembot additional details,routine,,the word and the alerts around it
+12:14,story,homeland,unclear,,headline
+12:27,spike,draymond,real,NBA trade,the word and the alerts around it
+12:30,spike,anthony davis,real,NBA trade,the word and the alerts around it
+12:30,spike,committee,unclear,,the word and the alerts around it
+12:30,spike,traded,real,NBA trade,the word and the alerts around it
+12:30,spike,warriors,real,NBA trade,the word and the alerts around it
+12:30,spike,wizards,real,NBA trade,the word and the alerts around it
+12:31,story,centre,noise,,headline
+12:31,spike,draymond green,real,NBA trade,the word and the alerts around it
+12:32,spike,anthony,real,NBA trade,the word and the alerts around it
+12:32,spike,developing,unclear,,the word and the alerts around it
+12:34,spike,trading,unclear,,the word and the alerts around it
+12:35,spike,nba,real,NBA trade,the word and the alerts around it
+12:36,mood,international,noise,,the word and the alerts around it
+12:39,story,moses moody,real,NBA trade,headline
+12:40,spike,steph,real,NBA trade,the word and the alerts around it
+12:41,story,anthony davis,real,NBA trade,headline
+12:41,spike,unusual,noise,,the word and the alerts around it
+12:48,spike,cinema,unclear,,the word and the alerts around it
+12:50,spike,davis,real,NBA trade,the word and the alerts around it
+12:56,spike,fetterman,real,senator's committee seats,the word and the alerts around it
+12:57,story,draymond green,real,NBA trade,headline
+13:05,spike,beyondthegates,routine,,the word and the alerts around it
+13:06,spike,cozy,noise,,the word and the alerts around it
+13:06,spike,mph,routine,,the word and the alerts around it
+13:07,spike,kitchen,noise,,the word and the alerts around it
+13:07,spike,request,noise,,the word and the alerts around it
+13:08,spike,thearchers,routine,,the word and the alerts around it
+13:09,spike,estimate,noise,,the word and the alerts around it
+13:09,spike,separate,noise,,the word and the alerts around it
+13:09,spike,timing,noise,,the word and the alerts around it
+13:10,spike,afd,routine,,the word and the alerts around it
+13:10,spike,area forecast discussion,routine,,the word and the alerts around it
+13:10,mood,kitchen,noise,,the word and the alerts around it
+13:10,spike,tue,noise,,the word and the alerts around it
+13:12,story,ukrainian,unclear,,headline
+13:17,spike,esme,unclear,,posts read
+13:34,spike,relations,real,senator's committee seats,posts read
+13:41,spike,committee,real,senator's committee seats,posts read
+14:03,spike,falling,noise,,posts read
+14:03,story,un security council,real,UN Security Council on Cuba,headline
+14:05,spike,anthony,real,NBA trade,posts read
+14:07,spike,brighton,real,Tottenham v Brighton,posts read
+14:07,spike,spurs,real,Tottenham v Brighton,posts read
+14:10,spike,whistle,real,Tottenham v Brighton,posts read
+14:13,spike,leeds,real,Hull v Leeds,posts read
+14:14,spike,hull,real,Hull v Leeds,posts read
+14:16,spike,schumer,real,senator's committee seats,posts read

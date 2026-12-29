@@ -1,6 +1,10 @@
 # Live Pulse (project 19)
 
-What is spiking online right now, from real live feeds. **Steps 1 to 7 of 8 are built:** four live sources, the pipeline, sentiment and topic trends, anomaly detection and alerts, matching one subject across sources, forecasting (not yet shown to work on real data), and a live dashboard with replay.
+What is spiking online right now, from real live feeds. It has four live sources, the pipeline, sentiment and topic trends, anomaly detection and alerts, matching one subject across sources, forecasting, and a live dashboard with replay. **Measured on one afternoon, only about 4 in 10 alerts matched something that had happened** ([how good are the alerts](#how-good-are-the-alerts)).
+
+## Video tour
+
+[Watch the 99-second narrated tour](docs/live-pulse-tour.mp4) (2.9 MB, 1280x720; [poster image](docs/live-pulse-tour.jpg)). It was recorded in a scripted headless browser against the running page on 29 December 2026: the live view with a recording running, then a replay of that afternoon's recording, then the measured results as plain slides. The voice is Microsoft's online "Ava" voice (`en-US-AvaNeural`, through the `edge-tts` package), so the narration text was sent to that service when it was made.
 
 ## Run it
 
@@ -57,7 +61,7 @@ No spike, mood or volume alert appears until there are 30 minutes of history. A 
 
 **The model's line.** For each new alert except volume, your local Ollama model (`llama3.1:8b`; set `LIVE_PULSE_MODEL` to change it or to nothing to turn it off) is shown up to 15 recent messages and asked what they are about. It is labelled as a guess: it can be wrong, and the messages are strangers' words that could try to steer it, so its answer is only displayed, never acted on. Apart from single topic words, these one-line summaries are the only thing derived from posts that is stored in PostgreSQL.
 
-**Limits.** Spam from many accounts with differing wording and few hashtags still looks like real interest. One day of history is at most one "usual", so daily rhythms and holidays can raise alerts. How often alerts are false has **not been measured yet**; that is step 8.
+**Limits.** Spam from many accounts with differing wording and few hashtags still looks like real interest. One day of history is at most one "usual", so daily rhythms and holidays can raise alerts. See [how good are the alerts](#how-good-are-the-alerts).
 
 ## Stories: one subject in several sources
 
@@ -82,9 +86,50 @@ A shared word alone means little, so a **single** word needs Bluesky at 3 times 
 2. Use the earlier half of those tests to pick a method: drifting back to the hour's average, carrying on the recent trend, or a small linear model refitted each time.
 3. Use the later half, which played no part in the choice, to judge it. It is shown only if it is at least 5% closer than the better plain guess, over at least 12 separate quarter hours.
 
-That needs about 7½ hours of recording. A shown forecast comes with the range that held 8 times in 10, and how much better it was. Otherwise the command says why there is none. **Whether anything beats the plain guess on these real feeds is not yet known.** Only made-up series in the tests have been used so far. Single topics are not forecast: most are too thin.
+That needs about 12 hours of recorded minutes within the 7 days (in practice over more than one sitting, since each break costs some). A shown forecast comes with the range that held 8 times in 10, and how much better it was. Otherwise the command says why there is none. Single topics are not forecast: most are too thin.
+
+**On the real feeds** (scored on 29 December 2026 at the end of a recording, over 13 held-out quarter hours):
+
+| Feed | Closer than the better plain guess | Method picked |
+|---|---|---|
+| Bluesky | 29% | drifting back to the hour's average |
+| Wikipedia | 31% | the small linear model |
+
+Both clear the 5% bar, on very little testing. Half an hour earlier the same feeds scored 37% and 18%, Wikipedia with the other method. Take it that both beat the plain guess, not by how much. Nothing is known yet about other times of day or weekends.
 
 **The computer has to stay awake while recording.** A first 9-hour attempt was spoiled by a closed lid: the program woke now and then and caught up on missed posts, but minutes not heard live are marked incomplete and are not used for forecasts, alerts or trends. That run also saved about 10% fewer entries than the feeds delivered, probably because catch-up bursts overran the 200,000-entry Redis Stream before they could be counted; this has not been confirmed or fixed.
+
+## How good are the alerts
+
+**What happened afterwards, not what was missed.** All 61 alerts of one three-hour recording (29 December 2026, about 11:20 to 14:20 local time) were judged one by one. The judge was the AI assistant that helped build this, once, with no second opinion. [Every verdict is listed](evaluation/alerts_2026-12-29.csv), so you can disagree.
+
+| Verdict | Alerts | |
+|---|---|---|
+| Something had happened | 24 | 39% |
+| True but expected: weather bots, weekly shows, the calendar | 11 | 18% |
+| Noise: an ordinary word | 16 | 26% |
+| Could not tell | 10 | 16% |
+
+- **One happening raises many alerts.** The 24 good ones came from only 5 happenings; a single basketball trade raised 14. Joining a word to the phrase that contains it is not enough.
+- By kind: spikes 20 of 50, stories 4 of 8, mood turns 0 of 3.
+- Post text is kept only briefly, so alerts before 13:17 were judged from the word and the alerts around it, which is weaker.
+- It is one weekday afternoon with a trade and two football matches in it. A quiet day would likely score worse. **What the detector missed was not measured.**
+
+**Planted spikes** (made up, run through the real detector on the test database). Minutes from the start of a spike to its alert:
+
+| Usual, people a minute | 3 new | 4 | 5 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|---|
+| 0 | never | 6 | 5 | 4 | 4 | 4 | 4 |
+| 2 | never | never | never | 6 | 4 | 2 | 2 |
+| 4 | never | never | never | never | 6 | 4 | 2 |
+| 8 | never | never | never | never | never | 6 | 4 |
+
+So a topic nobody was discussing is noticed from 4 people a minute, in 4 to 6 minutes, and a busy one only when it grows to 4 times its usual level. Add up to a minute for when the check happens to run. This confirms the rules do what they say through the real storage; it says nothing about whether the rules are the right ones, and it skips the check that reads the posts.
+
+```bash
+PYTHONPATH=. python evaluation/label.py     # recounts the verdicts (needs that recording in your database)
+PYTHONPATH=. python evaluation/planted.py   # planted spikes; empties the test database
+```
 
 ## Dashboard
 
