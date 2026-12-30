@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import psycopg2
 from psycopg2.extras import Json, execute_values
 
-from . import alerts, config, stories, topics, trends, words
+from . import alerts, config, grouping, stories, topics, trends, words
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS minute_counts (
@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     id serial PRIMARY KEY, key text NOT NULL, kind text NOT NULL, term text NOT NULL, detail jsonb NOT NULL,
     opened timestamptz NOT NULL, last_seen timestamptz NOT NULL, closed timestamptz, peak double precision NOT NULL,
     note text NOT NULL DEFAULT '');
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS happening integer;      -- the alert it was joined to; NULL: its own
 CREATE INDEX IF NOT EXISTS alerts_key ON alerts (key, id);
 CREATE TABLE IF NOT EXISTS positions (stream text PRIMARY KEY, last_id text NOT NULL);
 """
@@ -323,12 +324,12 @@ class Store:
                     out.append([t, t + 60])
         return out
 
-    def alerts_at(self, at: float, hours: int = 24, limit: int = 30) -> list[tuple]:
+    def alerts_at(self, at: float, hours: int = 24, limit: int = 100) -> list[tuple]:
         """As alert_list, as of `at`: (opened epoch, closed epoch or None if still open then, kind, term, detail, note)."""
         stamp = datetime.fromtimestamp(at, tz=timezone.utc)
         with self.db, self.db.cursor() as cur:
             cur.execute("SELECT extract(epoch FROM opened), CASE WHEN closed <= %(at)s THEN extract(epoch FROM closed) END, "
-                        "kind, term, detail, note FROM alerts WHERE opened <= %(at)s AND opened > %(at)s - make_interval(hours => %(hours)s) "
+                        "kind, term, detail || jsonb_build_object('happening', COALESCE(happening, id)), note FROM alerts WHERE opened <= %(at)s AND opened > %(at)s - make_interval(hours => %(hours)s) "
                         "ORDER BY opened DESC, peak DESC LIMIT %(limit)s", {"at": stamp, "hours": hours, "limit": limit})
             return [(float(o), None if c is None else float(c), k, t, d, n) for o, c, k, t, d, n in cur.fetchall()]
 
@@ -372,13 +373,27 @@ class Store:
                 opened.append((cur.fetchone()[0], c))
         return opened
 
+    def joinable(self, now: float, not_these: list[int]) -> list[tuple[int, str, int]]:
+        """(id, word, happening) of the alerts that a new one may be about the same thing as."""
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT id, term, COALESCE(happening, id) FROM alerts WHERE kind = ANY(%s) AND id <> ALL(%s) "
+                        "AND (closed IS NULL OR last_seen > %s) ORDER BY id",
+                        (list(grouping.KINDS), not_these, datetime.fromtimestamp(now - grouping.RECENT_S, tz=timezone.utc)))
+            return cur.fetchall()
+
+    def join(self, happenings: dict[int, int]) -> None:
+        """id -> the happening it belongs to."""
+        with self.db, self.db.cursor() as cur:
+            for ident, happening in happenings.items():
+                cur.execute("UPDATE alerts SET happening = %s WHERE id = %s", (happening, ident))
+
     def set_note(self, ident: int, note: str) -> None:
         with self.db, self.db.cursor() as cur:
             cur.execute("UPDATE alerts SET note = %s WHERE id = %s", (note, ident))
 
-    def alert_list(self, hours: int = 24, limit: int = 30, kind: str | None = None):
+    def alert_list(self, hours: int = 24, limit: int = 100, kind: str | None = None):
         """(opened, closed, kind, term, detail, note), newest first."""
         with self.db, self.db.cursor() as cur:
-            cur.execute("SELECT opened, closed, kind, term, detail, note FROM alerts WHERE opened > now() - make_interval(hours => %s) "
+            cur.execute("SELECT opened, closed, kind, term, detail || jsonb_build_object('happening', COALESCE(happening, id)), note FROM alerts WHERE opened > now() - make_interval(hours => %s) "
                         "AND (%s::text IS NULL OR kind = %s) ORDER BY opened DESC, peak DESC LIMIT %s", (hours, kind, kind, limit))
             return cur.fetchall()

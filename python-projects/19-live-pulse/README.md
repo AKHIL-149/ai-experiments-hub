@@ -59,6 +59,8 @@ Checked once a minute while the program runs, on finished minutes only. The bar 
 
 No spike, mood or volume alert appears until there are 30 minutes of history. A **single word seen only on Bluesky** must also be about something: at least a quarter of its recent posts need another unusual word in common ("bombed" shared "cuba" in almost half; "among" shared nothing in more than one in ten). This was added because mood alerts on filler words were common. The cut-off was set from 13 real cases and its effect on accuracy is not yet measured. A word inside a spiking phrase ("eve" in "christmas eve") joins that alert. An alert ends after 10 minutes without its condition, and the same one does not reopen for an hour. Bluesky posts with more than 6 hashtags, or with an unmistakably adult word, are left out of topics and alerts and are never shown to the model. This was added because adult recruitment spam from many accounts, mostly in Korean, filled the first live run with dozens of false alerts. It is a short blunt list: new spam will get past it, and it also drops the occasional innocent post.
 
+**One happening, one entry.** A single basketball trade raised 14 alerts, one for each player and team. A new spike, mood or story alert now joins an earlier one (still open, or seen in the last hour) when the posts of the last 15 minutes behind the two words overlap: at least 5 shared posts, at least 15% of the rarer word's posts, and 5 times more than chance. The dashboard and `alerts` show one entry and fold the others under it, so a wrong join can be seen; nothing is deleted. **Measured once**, on a three hour recording on 30 December 2026: 73 alerts became 44 entries. Of the 29 alerts joined to an earlier one, 28 belonged there and 1 was doubtful; 15 were about something that had happened and 13 were routine weather bulletins, adverts or hashtags, which grouping tidies but does not remove. It also missed: 8 entries should have been part of another, so about 36 entries would have been right. Four of those came more than an hour after the earlier entry ended, three were stories with the same headline that shared too few posts, and one was an advertiser whose posts share nothing. These verdicts are the AI assistant's that helped build it, not independent raters', and are [listed for checking](evaluation/grouping_2026-12-30.csv). The computer restarted after the recording and the saved posts were lost, so single alerts before about 12:10 could not be checked against posts, and more may have been missed. Alerts whose words are never in the same posts stay separate, and Wikipedia edits and headlines on their own cannot be joined.
+
 **The model's line.** For each new alert except volume, your local Ollama model (`llama3.1:8b`; set `LIVE_PULSE_MODEL` to change it or to nothing to turn it off) is shown up to 15 recent messages and asked what they are about. It is labelled as a guess: it can be wrong, and the messages are strangers' words that could try to steer it, so its answer is only displayed, never acted on. Apart from single topic words, these one-line summaries are the only thing derived from posts that is stored in PostgreSQL.
 
 **Limits.** Spam from many accounts with differing wording and few hashtags still looks like real interest. One day of history is at most one "usual", so daily rhythms and holidays can raise alerts. See [how good are the alerts](#how-good-are-the-alerts).
@@ -110,7 +112,7 @@ Both clear the 5% bar, on very little testing. Half an hour earlier the same fee
 | Noise: an ordinary word | 16 | 26% |
 | Could not tell | 10 | 16% |
 
-- **One happening raises many alerts.** The 24 good ones came from only 5 happenings; a single basketball trade raised 14. Joining a word to the phrase that contains it is not enough.
+- **One happening raises many alerts.** The 24 good ones came from only 5 happenings; a single basketball trade raised 14. Joining a word to the phrase that contains it is not enough; alerts are now also [joined by the posts they share](#alerts), which was built after these figures and is not reflected in them ([measured separately](#alerts)).
 - By kind: spikes 20 of 50, stories 4 of 8, mood turns 0 of 3.
 - Post text is kept only briefly, so alerts before 13:17 were judged from the word and the alerts around it, which is weaker.
 - It is one weekday afternoon with a trade and two football matches in it. A quiet day would likely score worse. **What the detector missed was not measured.**
@@ -167,7 +169,7 @@ feeds -> Redis Stream -> counts per minute in PostgreSQL
 
 ```bash
 createdb live_pulse_test
-python -m pytest              # 244 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
+python -m pytest              # 261 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
 python -m pytest -m live      # 3 tests against the real sources
 ```
 

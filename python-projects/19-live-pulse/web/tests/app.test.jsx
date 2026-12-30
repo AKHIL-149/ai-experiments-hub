@@ -18,7 +18,7 @@ const picture = (over = {}) => ({
   trends: [{ term: "comet", people: 42, times: 3.21, learning: false, mood: 0.4, sources: ["bluesky"] }],
   learning: [],
   alerts: [{ opened: T - 60, open: true, kind: "story", text: "a made-up story", note: "a made-up note", headlines: ["Comet Vey seen"] },
-           { opened: T - 90, open: false, kind: "spike", text: "a made-up spike", note: "", headlines: [] }],
+           { opened: T - 90, open: false, kind: "spike", text: "a made-up spike", note: "", headlines: [], same: ["another made-up spike"] }],
   stretches: [[T - 3600, T], [T - 90000, T - 89940]],
   forecasts: ["bluesky now 900 a minute. No forecast: not enough."],
   ...over,
@@ -161,5 +161,14 @@ describe("looking up a topic", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Topic" }), { target: { value: "nothing" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Show" })); });
     expect(screen.getByText(/No saved mentions/)).toBeInTheDocument();
+  });
+
+  it("folds the other alerts about the same thing under one entry", () => {
+    const made = socketStub();
+    render(<App />);
+    push(made[0], picture());
+    expect(screen.getByText("1 more alert about the same thing")).toBeInTheDocument();
+    expect(screen.getByText("another made-up spike")).toBeInTheDocument();
+    expect(screen.getAllByRole("group")).toHaveLength(1);        // only where there is something folded
   });
 });

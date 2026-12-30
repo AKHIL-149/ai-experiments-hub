@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnec
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import alerts, config, forecast, trends
+from . import alerts, config, forecast, grouping, trends
 from .store import Store
 
 PORT = 8020
@@ -72,7 +72,7 @@ class Reader:
                             "learning": t.learning, "mood": None if t.mood is None else round(t.mood, 2),
                             "sources": sorted(t.sources)} for t in found],
                 "learning": sorted(s for s, (_, before) in covered.items() if before < trends.LEARNING_MIN),
-                "alerts": [shown(row) for row in store.alerts_at(moment)],
+                "alerts": [shown(head, rest) for head, rest in grouping.headed(store.alerts_at(moment))[:30]],
                 "stretches": store.stretches(),
             }
 
@@ -81,10 +81,12 @@ class Reader:
         return picture
 
 
-def shown(row: tuple) -> dict:
+def shown(row: tuple, rest: list[tuple] = []) -> dict:
+    """One happening: the alert that heads it, and the sentences of the others about it."""
     opened, closed, kind, term, detail, note = row
-    return {"opened": opened, "open": closed is None, "kind": kind, "text": alerts.sentence(kind, term, detail),
-            "note": note or "", "headlines": detail.get("headlines", [])}
+    return {"opened": opened, "open": closed is None or any(r[1] is None for r in rest), "kind": kind,
+            "text": alerts.sentence(kind, term, detail), "note": note or "", "headlines": detail.get("headlines", []),
+            "same": [alerts.sentence(r[2], r[3], r[4]) for r in rest]}
 
 
 def create_app(reader: Reader | None = None, push_s: float = PUSH_S, dist: pathlib.Path = DIST) -> FastAPI:

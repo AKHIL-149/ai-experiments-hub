@@ -10,7 +10,7 @@ from datetime import timezone
 import numpy as np
 from redis.asyncio import from_url
 
-from . import alerts, config, explain, forecast, trends, web
+from . import alerts, config, explain, forecast, grouping, trends, web
 from .bus import Bus
 from .news import NewsFeed, RedisSeen
 from .pipeline import Pipeline
@@ -105,11 +105,13 @@ def show_alerts() -> None:
     if not rows:
         print("No alerts in the last 24 hours. They need 30 minutes of history first.")
         return
-    for opened, closed, kind, term, detail, note in rows:
-        state = "ended" if closed else "open"
+    for (opened, closed, kind, term, detail, note), rest in grouping.headed(rows):
+        state = "open" if closed is None or any(r[1] is None for r in rest) else "ended"
         print(f"{opened.astimezone(timezone.utc):%d %b %H:%M} UTC  {state:<5}  {alerts.sentence(kind, term, detail)}")
         if note:
             print(f"{'':<27}model's guess: {note}")
+        for other in rest:
+            print(f"{'':<27}same happening: {alerts.sentence(other[2], other[3], other[4])}")
 
 
 def show_stories() -> None:

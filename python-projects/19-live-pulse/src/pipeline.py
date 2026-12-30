@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from . import alerts, coherent, stories
+from . import alerts, coherent, grouping, stories
 from .bus import Bus, beat_fields, event_fields
 from .sources import FEEDS, Feed, Status, follow
 from .store import Store
@@ -82,14 +82,28 @@ class Pipeline:
             headlines = await self.bus.headlines(now - stories.NEWS_MIN * 60) if self.bus else []
             found += stories.group(shared, headlines)
         opened = await asyncio.to_thread(self.store.raise_alerts, now, found)
+        joined = await self._group(now, opened)
         for ident, c in opened:
             if self.announce:
-                self.announce(alerts.sentence(c.kind, c.term, c.detail))
+                same = f"  (same happening as {joined[ident]!r})" if ident in joined else ""
+                self.announce(alerts.sentence(c.kind, c.term, c.detail) + same)
             if self.explain and c.kind != "volume":
                 task = asyncio.create_task(self._note(ident, c.term))      # the model is slow: nothing waits for it
                 self._notes.add(task)
                 task.add_done_callback(self._notes.discard)
         return opened
+
+    async def _group(self, now: float, opened: list) -> dict[int, str]:
+        """Join new alerts to the happening they are about. Returns id -> that happening's first word."""
+        new = [(ident, c.term) for ident, c in opened if c.kind in grouping.KINDS]
+        if not new or not self.bus:
+            return {}
+        earlier = await asyncio.to_thread(self.store.joinable, now, [ident for ident, _ in new])
+        posts = await self.bus.posts(now - coherent.LOOK_BACK_S, now)
+        happenings = await asyncio.to_thread(grouping.assign, new, earlier, posts)
+        await asyncio.to_thread(self.store.join, happenings)
+        words_of = {ident: term for ident, term, _ in earlier} | dict(new)
+        return {ident: words_of[h] for ident, h in happenings.items()}
 
     async def _note(self, ident: int, term: str) -> None:
         try:

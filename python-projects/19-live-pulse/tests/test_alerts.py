@@ -232,7 +232,7 @@ def test_alerts_are_recorded_once_refreshed_and_closed(store):
     assert store.raise_alerts(now + 60, [c]) == []
     store.set_note(ident, "a comet")
     (opened, closed, kind, term, detail, note), = store.alert_list()
-    assert (closed, kind, term, note, detail) == (None, "spike", "comet", "a comet", c.detail)
+    assert (closed, kind, term, note, detail) == (None, "spike", "comet", "a comet", {**c.detail, "happening": ident})
     store.raise_alerts(now + 700, [])
     assert store.alert_list()[0][1] is not None
     assert store.raise_alerts(now + 800, [c]) == []                      # just ended: not again yet
