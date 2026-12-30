@@ -140,3 +140,78 @@ def test_the_dashboard_gets_one_entry_for_a_happening(store):
 def test_of_those_raised_together_the_first_given_heads():
     rows = [row(10, "spike", "strong", 1), row(10, "spike", "weak", 1)]           # as the database orders them
     assert grouping.headed(rows)[0][0][3] == "strong"
+
+
+HEAD, OTHER = "Rovers sign Ashford", "Comet seen over harbour"
+
+
+def story(term, *headlines):
+    return alerts.Candidate("story", term, 9.0, {"sources": {"news": {"mentions": 1, "first": NOW}}, "headlines": list(headlines)})
+
+
+def test_stories_with_the_same_headlines_are_one_news_item():
+    assert grouping.same_headlines([(5, [OTHER, HEAD])], [(2, 1, [HEAD, OTHER])]) == {5: 1}
+    assert grouping.same_headlines([(5, [HEAD]), (6, [HEAD])], []) == {6: 5}
+
+
+def test_one_headline_in_common_is_not_the_same_news():
+    assert grouping.same_headlines([(5, [HEAD]), (6, [HEAD, OTHER, "Strike called"])], [(2, 2, [HEAD, OTHER])]) == {}
+
+
+def test_stories_without_headlines_are_not_matched():
+    assert grouping.same_headlines([(5, []), (6, [])], [(2, 2, [])]) == {}
+
+
+def test_a_story_joined_by_headline_takes_its_happening_over_the_posts():
+    posts = match() + chatter()
+    assert grouping.assign([(5, "rovers")], [(4, "ashford", 4)], posts, {5: 1}) == {5: 1}
+
+
+def grouper(store, posts=None):
+    class Posts:
+        async def posts(self, since, until):
+            return posts
+
+    pipeline = Pipeline.__new__(Pipeline)
+    pipeline.store, pipeline.bus = store, Posts() if posts is not None else None
+    return pipeline
+
+
+async def test_the_same_headline_joins_hours_later_without_shared_posts(store):
+    pipeline = grouper(store)
+    await pipeline._group(NOW, store.raise_alerts(NOW, [story("rovers", HEAD)]))
+    later = NOW + 2 * grouping.RECENT_S
+    joined = await pipeline._group(later, store.raise_alerts(later, [story("ashford", HEAD), story("comet", OTHER)]))
+    assert list(joined.values()) == ["rovers"]
+    assert happenings(store) == [("rovers", True), ("ashford", False), ("comet", True)]
+
+
+async def test_a_headline_is_not_matched_for_ever(store):
+    pipeline = grouper(store)
+    await pipeline._group(NOW, store.raise_alerts(NOW, [story("rovers", HEAD)]))
+    store.raise_alerts(NOW + 700, [])                                    # ends it
+    later = NOW + grouping.SAME_NEWS_S + 700
+    assert await pipeline._group(later, store.raise_alerts(later, [story("ashford", HEAD)])) == {}
+
+
+async def test_joining_an_entry_whose_first_alert_ended_long_ago(store):
+    pipeline = grouper(store, [f"ashford rovers keeper {i}" for i in range(10)] + chatter())
+    store.raise_alerts(NOW, [candidate("ashford")])
+    for at, term in ((3000, "rovers"), (6000, "keeper")):
+        joined = await pipeline._group(NOW + at, store.raise_alerts(NOW + at, [candidate(term)]))
+        assert list(joined.values()) == ["ashford"]
+
+
+async def test_two_days_later_the_same_headline_is_a_new_entry(store):
+    pipeline = grouper(store)
+    await pipeline._group(NOW, store.raise_alerts(NOW, [story("rovers", HEAD)]))
+    store.raise_alerts(NOW + 700, [])
+    assert await pipeline._group(NOW + 172800, store.raise_alerts(NOW + 172800, [story("ashford", HEAD)])) == {}
+
+
+async def test_a_headline_match_leads_to_the_entry_the_matched_story_is_in(store):
+    pipeline = grouper(store)
+    ids = [i for i, _ in store.raise_alerts(NOW, [candidate("comet"), story("rovers", HEAD)])]
+    store.join({ids[1]: ids[0]})
+    joined = await pipeline._group(NOW + 60, store.raise_alerts(NOW + 60, [story("ashford", HEAD)]))
+    assert list(joined.values()) == ["comet"]

@@ -381,6 +381,19 @@ class Store:
                         (list(grouping.KINDS), not_these, datetime.fromtimestamp(now - grouping.RECENT_S, tz=timezone.utc)))
             return cur.fetchall()
 
+    def told(self, now: float, not_these: list[int]) -> list[tuple[int, int, list[str]]]:
+        """(id, happening, headlines) of the stories that a new one may be the same news as, oldest first."""
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT id, COALESCE(happening, id), detail->'headlines' FROM alerts WHERE kind = 'story' "
+                        "AND id <> ALL(%s) AND (closed IS NULL OR last_seen > %s) ORDER BY id",
+                        (not_these, datetime.fromtimestamp(now - grouping.SAME_NEWS_S, tz=timezone.utc)))
+            return [(ident, happening, headlines or []) for ident, happening, headlines in cur.fetchall()]
+
+    def terms(self, ids: list[int]) -> dict[int, str]:
+        with self.db, self.db.cursor() as cur:
+            cur.execute("SELECT id, term FROM alerts WHERE id = ANY(%s)", (ids,))
+            return dict(cur.fetchall())
+
     def join(self, happenings: dict[int, int]) -> None:
         """id -> the happening it belongs to."""
         with self.db, self.db.cursor() as cur:

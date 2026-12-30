@@ -96,13 +96,16 @@ class Pipeline:
     async def _group(self, now: float, opened: list) -> dict[int, str]:
         """Join new alerts to the happening they are about. Returns id -> that happening's first word."""
         new = [(ident, c.term) for ident, c in opened if c.kind in grouping.KINDS]
-        if not new or not self.bus:
+        if not new:
             return {}
-        earlier = await asyncio.to_thread(self.store.joinable, now, [ident for ident, _ in new])
-        posts = await self.bus.posts(now - coherent.LOOK_BACK_S, now)
-        happenings = await asyncio.to_thread(grouping.assign, new, earlier, posts)
+        ids = [ident for ident, _ in new]
+        told = [(ident, c.detail.get("headlines", [])) for ident, c in opened if c.kind == "story"]
+        known = grouping.same_headlines(told, await asyncio.to_thread(self.store.told, now, ids)) if told else {}
+        earlier = await asyncio.to_thread(self.store.joinable, now, ids)
+        posts = await self.bus.posts(now - coherent.LOOK_BACK_S, now) if self.bus else []
+        happenings = await asyncio.to_thread(grouping.assign, new, earlier, posts, known)
         await asyncio.to_thread(self.store.join, happenings)
-        words_of = {ident: term for ident, term, _ in earlier} | dict(new)
+        words_of = await asyncio.to_thread(self.store.terms, list(happenings.values()))      # the first may have ended long ago
         return {ident: words_of[h] for ident, h in happenings.items()}
 
     async def _note(self, ident: int, term: str) -> None:
