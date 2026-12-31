@@ -92,14 +92,14 @@ A shared word alone means little, so a **single** word needs Bluesky at 3 times 
 
 That needs about 12 hours of recorded minutes within the 7 days (in practice over more than one sitting, since each break costs some). A shown forecast comes with the range that held 8 times in 10, and how much better it was. Otherwise the command says why there is none. Single topics are not forecast: most are too thin.
 
-**On the real feeds** (scored on 29 December 2026 at the end of a recording, over 13 held-out quarter hours):
+**On the real feeds**, scored twice, each time at the end of a recording:
 
-| Feed | Closer than the better plain guess | Method picked |
+| Feed | 29 December, 13 held-out quarter hours | 30 December, 19 and 20 held-out quarter hours |
 |---|---|---|
-| Bluesky | 29% | drifting back to the hour's average |
-| Wikipedia | 31% | the small linear model |
+| Bluesky | 29%, drifting back to the hour's average | 29%, the small linear model |
+| Wikipedia | 31%, the small linear model | 17%, drifting back to the hour's average |
 
-Both clear the 5% bar, on very little testing. Half an hour earlier the same feeds scored 37% and 18%, Wikipedia with the other method. Take it that both beat the plain guess, not by how much. Nothing is known yet about other times of day or weekends.
+The figures are how much closer it came than the better plain guess. All clear the 5% bar, still on little testing, and the two days share most of their history, so the second is not an independent test. Which method wins changes from one scoring to the next, and Wikipedia's margin has been anything from 17% to 31% (18% half an hour before the first scoring). Take it that both beat the plain guess, not by how much. Nothing is known about weekends.
 
 **The computer has to stay awake while recording.** A first 9-hour attempt was spoiled by a closed lid: the program woke now and then and caught up on missed posts, but minutes not heard live are marked incomplete and are not used for forecasts, alerts or trends. That run also saved about 10% fewer entries than the feeds delivered, probably because catch-up bursts overran the 200,000-entry Redis Stream before they could be counted; this has not been confirmed or fixed.
 
