@@ -4,7 +4,9 @@ What is spiking online right now, from real live feeds. It has four live sources
 
 ## Video tour
 
-[Watch the 99-second narrated tour](docs/live-pulse-tour.mp4) (2.9 MB, 1280x720; [poster image](docs/live-pulse-tour.jpg)). It was recorded in a scripted headless browser against the running page on 29 December 2026: the live view with a recording running, then a replay of that afternoon's recording, then the measured results as plain slides. The voice is Microsoft's online "Ava" voice (`en-US-AvaNeural`, through the `edge-tts` package), so the narration text was sent to that service when it was made.
+https://github.com/user-attachments/assets/27d9dad0-baa4-4989-981b-b40b8270592c
+
+A 99-second narrated tour ([`docs/live-pulse-tour.mp4`](docs/live-pulse-tour.mp4), 2.9 MB, 1280x720; the player above is the same file, uploaded through GitHub's editor so that it plays here; [poster image](docs/live-pulse-tour.jpg)). It does not show the later grouping of alerts or the copied-wording label. It was recorded in a scripted headless browser against the running page on 29 December 2026: the live view with a recording running, then a replay of that afternoon's recording, then the measured results as plain slides. The voice is Microsoft's online "Ava" voice (`en-US-AvaNeural`, through the `edge-tts` package), so the narration text was sent to that service when it was made.
 
 ## Run it
 
@@ -64,6 +66,8 @@ No spike, mood or volume alert appears until there are 30 minutes of history. A 
 **Second recording, the same evening.** Three hours, 179 of 181 minutes full, 116 alerts in 38 entries. **The headline rule was not tested:** 12 stories, none with the same headlines, so it joined nothing. Joining by posts did worse than the first time, on a busy evening of football. Of 82 joined alerts, 61 belonged (15 of them routine or adverts), 4 were doubtful, 5 were wrong (an advertiser chained to weather reports through the word "depth") and 12 sat in one entry that chained **several different matches** through "premier league". An entry grows through any one of its members, so it can drift a long way from where it began. At least 10 alerts or entries repeated something already shown, mostly one football match split between several. 21 alerts joined an entry whose first alert had ended over an hour earlier, the case that used to crash, and none failed. [Every verdict](evaluation/grouping_2026-12-30_evening.csv), judged by the same assistant from samples of the posts.
 
 **The model's line.** For each new alert except volume, your local Ollama model (`llama3.1:8b`; set `LIVE_PULSE_MODEL` to change it or to nothing to turn it off) is shown up to 15 recent messages and asked what they are about. It is labelled as a guess: it can be wrong, and the messages are strangers' words that could try to steer it, so its answer is only displayed, never acted on. Apart from single topic words, these one-line summaries are the only thing derived from posts that is stored in PostgreSQL.
+
+**Mostly the same wording.** Weather bulletins and advertisers raise alerts as readily as news does, and counting authors does not tell them apart (one advertiser posted from dozens of accounts). A spike or mood alert on Bluesky is now labelled `[mostly the same wording]` when at least half of its posts are copies of two or more others, links and numbers aside. Nothing is dropped: the dashboard lists entries made only of such alerts after the others. **The one-half line was set on 27 alerts from one hour**, where it labelled the 10 bulletin and advert alerts and none of the other 17; it has not been tried on posts it was not chosen from. Many people sharing one headline, or accounts that reword one story, may be labelled wrongly.
 
 **Limits.** Spam from many accounts with differing wording and few hashtags still looks like real interest. One day of history is at most one "usual", so daily rhythms and holidays can raise alerts. See [how good are the alerts](#how-good-are-the-alerts).
 
@@ -171,7 +175,7 @@ feeds -> Redis Stream -> counts per minute in PostgreSQL
 
 ```bash
 createdb live_pulse_test
-python -m pytest              # 270 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
+python -m pytest              # 283 tests, no internet needed (Redis and PostgreSQL tests are skipped if absent)
 python -m pytest -m live      # 3 tests against the real sources
 ```
 

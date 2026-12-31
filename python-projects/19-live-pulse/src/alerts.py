@@ -156,7 +156,11 @@ def reconcile(known: list[Open], found: list[Candidate], now: float) -> tuple[li
 
 
 def sentence(kind: str, term: str, detail: dict) -> str:
-    """The alert in words, from its numbers alone."""
+    """The alert in words, from its numbers alone, and whether its posts are mostly copies."""
+    return _sentence(kind, term, detail) + (" [mostly the same wording]" if detail.get("copied") else "")
+
+
+def _sentence(kind: str, term: str, detail: dict) -> str:
     names = {"bluesky": "Bluesky", "wikipedia": "Wikipedia", "news": "the news", "webhook": "your events"}
     if kind == "spike":
         parts = [f"{d['mentions']} on {names.get(s, s)} ({d['times']:g}x usual)" for s, d in detail["sources"].items()]

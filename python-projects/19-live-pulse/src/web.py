@@ -72,13 +72,19 @@ class Reader:
                             "learning": t.learning, "mood": None if t.mood is None else round(t.mood, 2),
                             "sources": sorted(t.sources)} for t in found],
                 "learning": sorted(s for s, (_, before) in covered.items() if before < trends.LEARNING_MIN),
-                "alerts": [shown(head, rest) for head, rest in grouping.headed(store.alerts_at(moment))[:30]],
+                "alerts": [shown(head, rest) for head, rest in sorted(grouping.headed(store.alerts_at(moment))[:30], key=all_copied)],
                 "stretches": store.stretches(),
             }
 
         picture = self.use(read)
         picture.update(at=moment, live=live, forecasts=self.forecasts(now) if live else [])
         return picture
+
+
+def all_copied(group: tuple) -> bool:
+    """Every alert of the entry is mostly copies: listed after the others."""
+    head, rest = group
+    return all(row[4].get("copied") for row in [head, *rest])
 
 
 def shown(row: tuple, rest: list[tuple] = []) -> dict:
